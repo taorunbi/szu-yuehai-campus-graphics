@@ -72,6 +72,9 @@ void CameraObstacles::rebuild(const Scene&s){
  for(int i=0;i<int(s.nodes.size());++i){const auto&n=s.nodes[i];if(n.moving&&collidable(s,n.geometry,n.material)){
   mobileNodes.push_back(i);if(!mobileMeshes.count(n.geometry)){std::vector<CameraTriangle> vertices;append(vertices,s,n.geometry,0,identity());mobileMeshes[n.geometry].build(std::move(vertices));}
  }}
+ dynamicWorldNodes.clear();std::vector<bool> needWorld(s.nodes.size(),false);
+ for(int idx:mobileNodes)for(int p=idx;p>=0&&!needWorld[p];p=s.nodes[p].parent)needWorld[p]=true;
+ for(std::size_t i=0;i<s.nodes.size();++i)if(needWorld[i])dynamicWorldNodes.push_back(int(i));
  worlds.resize(s.nodes.size());solids.clear();solidCells.clear();
  for(std::size_t i=0;i<s.nodes.size();++i){const auto&n=s.nodes[i];worlds[i]=n.parent<0?n.local:worlds[n.parent]*n.local;
   if(!n.moving&&(n.geometry==Cube||n.geometry==Cylinder||n.geometry==Frustum||n.geometry==Ball)&&collidable(s,n.geometry,n.material))addSolidBox(worlds[i],n.layer,n.material,n.geometry);
@@ -81,7 +84,8 @@ void CameraObstacles::sync(const Scene&s){
  activeGeometry.assign(s.shapes.size(),false);activeLayers.assign(16,false);
  activeMaterials.assign(s.materials.size(),false);
  for(const auto&i:s.drawItems){activeGeometry[i.geometry]=true;activeMaterials[i.material]=true;if(i.layer>=int(activeLayers.size()))activeLayers.resize(i.layer+1);activeLayers[i.layer]=true;}
- for(std::size_t i=0;i<s.nodes.size();++i){const auto&n=s.nodes[i];worlds[i]=n.parent<0?n.local:worlds[n.parent]*n.local;}
+ if(worlds.size()!=s.nodes.size()){worlds.resize(s.nodes.size());for(std::size_t i=0;i<s.nodes.size();++i){const auto&n=s.nodes[i];worlds[i]=n.parent<0?n.local:worlds[n.parent]*n.local;}}
+ else {for(int i:dynamicWorldNodes){const auto&n=s.nodes[i];worlds[i]=n.parent<0?n.local:worlds[n.parent]*n.local;}}
  instances.clear();for(int index:mobileNodes){const auto&n=s.nodes[index];if(n.layer>=int(activeLayers.size())||!activeLayers[n.layer])continue;
   const auto&tree=mobileMeshes[n.geometry];if(tree.branches.empty())continue;Mat4 inverse;if(!inverseAffine(worlds[index],inverse))continue;
   // Frobenius norm bounds the operator norm for non-uniform scale/shear: swept radius stays conservative.
@@ -149,7 +153,7 @@ bool CameraObstacles::safe(const Camera&c,Vec3 root,float aspect)const{
  if(length(c.at-c.eye)<.75f||occupied(c.eye)||occupied(root+Vec3{0,.85f,0})||blocked(c.eye,c.eye,.20f))return false;
  const float slope=std::tan(c.fov*.5f),near=c.nearPlane()+.08f;
  std::array<Vec3,9> samples{};int n=0;
- for(float y:{.13f,.85f,1.68f})for(float side:{-.34f,0.f,.34f}){
+ for(float side:{0.f,-.34f,.34f})for(float y:{.85f,.13f,1.68f}){
   const Vec3 p=root+Vec3{0,y,0}+right*side,d=p-c.eye;const float z=dot(d,f);
   if(z<near||std::abs(dot(d,right))>z*slope*aspect*.88f||std::abs(dot(d,up))>z*slope*.90f)return false;
   samples[n++]=p;

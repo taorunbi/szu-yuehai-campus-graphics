@@ -31,7 +31,7 @@ private:
  struct Solid {Mat4 inverse;int layer,material,kind;};
  std::vector<Solid> solids;
  std::map<std::pair<int,int>,std::vector<int>> solidCells;
- std::vector<int> mobileNodes;
+ std::vector<int> mobileNodes,dynamicWorldNodes;
  struct Instance {Bounds bounds;Mat4 inverse;int geometry;float radiusScale;bool transparent;};
  std::map<int,Tree> mobileMeshes;
  std::vector<Instance> instances;
