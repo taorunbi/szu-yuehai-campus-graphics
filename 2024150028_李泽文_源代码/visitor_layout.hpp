@@ -9,7 +9,7 @@ namespace campus::plan {
 inline constexpr Vec2 softHall{1174,612};
 inline constexpr float softHallYaw=.08f;
 inline constexpr std::array<float,3> softFloorLevels{{.08f,2.85f,5.62f}};
-inline constexpr Vec2 hospital{1616,1488};
+inline constexpr Vec2 hospital{1596,1480};
 inline constexpr float hospitalYaw=1.2f;
 inline constexpr Vec2 newBridgeCenter{2047,1357};
 

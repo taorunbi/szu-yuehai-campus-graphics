@@ -317,6 +317,42 @@ void Scene::buildCampusVisits() {
     part(clinic,"校医院标牌",GroundQuad,SignHospital,signPose({0,1.98f,1.834f},1.67f,.32f),false);
     box(clinic,"院方红色识别横道",{2.17f,2.23f,1.80f},{.36f,.102f,.034f},BarrierRed,false);
     box(clinic,"院方红色识别竖道",{2.17f,2.23f,1.80f},{.102f,.36f,.034f},BarrierRed,false);
+    // 校医院西侧净空区停放一辆精致小型急救救护车（含红十字标识、红蓝警灯、前后车灯与四轮）。
+    {
+        const int amb=group("校医院急救救护车",clinic,translation({-3.95f,0,.78f})*rotationY(radians(8.f)));
+        const int ambWhite=customMaterial(0xf7f9fc,.38f,.08f);
+        const int ambRed=customMaterial(0xd92b2b,.42f,.05f,.10f);
+        const int ambBlue=customMaterial(0x1e66f5,.25f,.10f,.55f);
+        const int ambSirenRed=customMaterial(0xff3030,.25f,.10f,.65f);
+        const int ambTire=customMaterial(0x23272c,.90f,0.f);
+        const int ambRim=customMaterial(0xd0d6dc,.30f,.65f);
+        const int ambHead=customMaterial(0xfff5d4,.20f,0.f,.55f);
+        box(amb,"救护车底盘",{0,.27f,0},{1.16f,.14f,2.52f},ambTire);
+        box(amb,"救护车医疗厢体",{0,.78f,-.28f},{1.14f,.92f,1.76f},ambWhite);
+        box(amb,"救护车车头驾驶舱",{0,.68f,.84f},{1.10f,.72f,.68f},ambWhite);
+        box(amb,"救护车发动机盖",{0,.50f,1.16f},{1.06f,.36f,.26f},ambWhite);
+        box(amb,"救护车前挡风玻璃",{0,.82f,.98f},{1.00f,.38f,.12f},GlassBlue,false);
+        for(float sx : {-1.f,1.f}) {
+            box(amb,"救护车侧窗",{sx*.56f,.82f,.76f},{.05f,.34f,.46f},GlassBlue,false);
+            box(amb,"救护车医疗窗",{sx*.56f,.92f,-.26f},{.05f,.26f,.76f},GlassBlue,false);
+            box(amb,"救护车车身红带",{sx*.578f,.58f,-.22f},{.02f,.11f,1.88f},ambRed,false);
+            box(amb,"救护车红十字横",{sx*.582f,.92f,-.82f},{.02f,.08f,.26f},ambRed,false);
+            box(amb,"救护车红十字竖",{sx*.582f,.92f,-.82f},{.02f,.26f,.08f},ambRed,false);
+            box(amb,"救护车前照灯",{sx*.38f,.48f,1.29f},{.20f,.11f,.04f},ambHead,false);
+            box(amb,"救护车尾灯",{sx*.40f,.52f,-1.17f},{.18f,.12f,.04f},ambSirenRed,false);
+        }
+        box(amb,"救护车顶红十字横",{0,1.255f,-.30f},{.38f,.02f,.12f},ambRed,false);
+        box(amb,"救护车顶红十字竖",{0,1.255f,-.30f},{.12f,.02f,.38f},ambRed,false);
+        box(amb,"车顶警灯底座",{0,1.28f,.56f},{.62f,.06f,.18f},ambTire,false);
+        box(amb,"车顶红色警灯",{-.18f,1.34f,.56f},{.22f,.09f,.14f},ambSirenRed,false);
+        box(amb,"车顶蓝色警灯",{.18f,1.34f,.56f},{.22f,.09f,.14f},ambBlue,false);
+        for(float sx : {-.56f,.56f}) {
+            for(float sz : {-.72f,.82f}) {
+                part(amb,"救护车轮胎",Cylinder,ambTire,translation({sx,.21f,sz})*rotationZ(pi*.5f)*scaling({.40f,.15f,.40f}));
+                part(amb,"救护车轮毂",Cylinder,ambRim,translation({sx+(sx>0?.06f:-.06f),.21f,sz})*rotationZ(pi*.5f)*scaling({.22f,.04f,.22f}),false);
+            }
+        }
+    }
 
     const int bridge=group("新天桥 · 周南桥",root);
     const std::vector<Vec3> deck(newBridgeWalk.begin(),newBridgeWalk.end());

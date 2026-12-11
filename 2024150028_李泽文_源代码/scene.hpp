@@ -122,6 +122,7 @@ public:
     float guideProgress() const { return routeLength>0 ? distance/routeLength : 0; }
     void restartWalk();
     bool shuttleYieldShowcase() const { return shuttleYieldTimer>0.f; }
+    Vec3 shuttleYieldTarget() const { return shuttleYieldBusPos; }
     float ringDegrees() const { return spin; }
     void trigger(Exhibit exhibit);
     bool exhibitActive(Exhibit exhibit) const;
@@ -159,6 +160,33 @@ private:
     std::array<float,6> shuttleArcs{}, shuttleSpins{};
     bool shuttlesReady=false;
     float shuttleYieldTimer=0.f;
+    int shuttleYieldBusIndex=-1;
+    Vec3 shuttleYieldBusPos{};
+    struct GateGuard {
+        int head=-1, leftArm=-1, rightArm=-1;
+        float phase=0.f;
+    };
+    std::vector<GateGuard> gateGuards;
+    struct CampusWalker {
+        int root=-1, leftLeg=-1, rightLeg=-1, leftArm=-1, rightArm=-1;
+        std::vector<Vec3> path;
+        float length=1.f, dist=0.f, speed=1.25f, phase=0.f;
+        int dir=1;
+    };
+    std::vector<CampusWalker> campusWalkers;
+    struct CityVehicle {
+        int root=-1;
+        std::array<int,4> wheels{};
+        std::vector<Vec3> path;
+        float length=1.f, arc=0.f, speed=9.f, wheelSpin=0.f;
+        float laneOffset=1.55f;
+        int signalAxis=0; // 0: none, 1: EW (baishi), 2: NS (keji/gangyuan)
+        float stopArc=-1.f;
+    };
+    std::vector<CityVehicle> cityVehicles;
+    float trafficClock=0.f;
+    // Traffic light emissive materials (EW red/yellow/green, NS red/yellow/green)
+    std::array<int,6> trafficLightMats{{-1,-1,-1,-1,-1,-1}};
     std::array<int,96> routeMarkers{};
     std::array<int,2> feet{}, hands{};
     std::array<int,2> doors{};
@@ -212,6 +240,8 @@ private:
     void strip(int parent,const char* name,const std::vector<Vec3>& line,float width,int material,bool shadow=false);
     void beam(int parent,const char* name,Vec3 a,Vec3 b,float width,float height,int material);
     void addShape(int parent,const char* name,Vertices vertices,int material,bool shadow);
+    int customMaterial(unsigned color,float rough=.78f,float metal=0.f,float emission=0.f);
+    void addGateGuard(int parent,Vec3 pos,float yaw,float phaseSeed);
     void paint();
     void buildGround();
     void buildNorth();

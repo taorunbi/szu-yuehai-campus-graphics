@@ -648,6 +648,7 @@ private:
         destination=-1;
         orbit.update(0,scene.guideDirection(),underBridgeCanopy(),true);
         cinema.enter();
+        if(action==Action::Walk) cinema.toggle();
     }
 
     void goTo(int index) {
@@ -832,8 +833,9 @@ private:
             scene.restartWalk();
             autoWalk=false;
             cinema.enter();
+            cinema.toggle();
             orbit.update(0,scene.guideFacing(),underBridgeCanopy(),true);
-            notice=L"已回到当前路线起点";noticeTime=1.8f;
+            notice=L"已回到当前路线起点（电影巡游已开启）";noticeTime=1.8f;
             break;
         case Action::ToggleDebug: showDebug=!showDebug; break;
         case Action::TogglePbr:
@@ -932,7 +934,6 @@ private:
         const bool controlling=!showUi || (!help && !mapOpen);
         const bool inWalk=(orbit.view==Action::Walk);
         const int manual=(controlling && inWalk) ? int(keys['W'])-int(keys['S']) : 0;
-        if(manual)takeCamera();
         if(manual || scene.guideProgress()>=1.f) autoWalk=false;
         const int walking=(inWalk&&cinema.blocked())?0:(controlling && autoWalk ? 1 : manual);
         if(controlling && !inWalk) {
@@ -961,7 +962,7 @@ private:
         if(inWalk) {
             obstacles.sync(scene);
             cinema.update(dt,scene.guidePosition(),scene.guideFacing(),float(width)/std::max(1,height),obstacles,
-                          orbit.camera(scene,float(width)/std::max(1,height)),!controlling,scene.guideProgress()>=.9999f,underBridgeCanopy(),scene.shuttleYieldShowcase());
+                          orbit.camera(scene,float(width)/std::max(1,height)),!controlling,scene.guideProgress()>=.9999f,underBridgeCanopy(),scene.shuttleYieldShowcase(),scene.shuttleYieldTarget());
             if(cinema.blocked()) {autoWalk=false;notice=L"当前位置没有安全机位，请调整路线";noticeTime=1;}
             if(cinema.finished())autoWalk=false;
         }

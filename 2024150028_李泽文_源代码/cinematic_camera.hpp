@@ -46,7 +46,7 @@ public:
  unsigned cuts=0;
 
  void update(float dt,Vec3 root,Vec3 heading,float aspect,const CameraObstacles&q,
-             const Camera&raw,bool paused,bool ended,bool canopy=false,bool yieldShowcase=false){
+             const Camera&raw,bool paused,bool ended,bool canopy=false,bool yieldShowcase=false,Vec3 yieldTarget={}){
   aspect=std::max(.3f,aspect);dt=std::max(0.f,dt);
   if(paused&&ready)return;
   if(paused)dt=0;
@@ -172,22 +172,48 @@ public:
    distance=std::min(distance,2.95f+(1.f-overheadBlend)*3.5f);
    pitch=std::min(pitch,radians(7.5f)+(1.f-overheadBlend)*radians(11.f));
   }
-  // 小巴礼让行人及礼让后重新起步期间，镜头平滑拉远并略微抬高，完整呈现车停人行、人走车动画面。
-  if(yieldBlend>.01f){
-   const float openWeight=1.f-corridorBlend*.40f;
-   const float wideDist=std::max(distance,7.2f);
+  // 下天桥第二段坡道（下坡且前方 5.4m 已开阔落地）平滑转为侧正面镜头。
+  const Vec3 aheadExit=root+fwd*5.4f+Vec3{0,std::tan(slopeAngle)*5.4f,0};
+  const bool downhillSecondRamp=(slopeAngle<-radians(3.5f))&&(!probeCorridor(aheadFar,1.45f)||!probeCorridor(aheadExit,1.45f));
+  if((director||done)&&downhillSecondRamp&&yieldBlend<.2f){
+   offset=lerpAngle(offset,radians(34.f),.92f);
+   distance=std::clamp(distance,2.55f,3.15f);
+   pitch=radians(6.5f);
+   fov=radians(45.f);
+  }
+
+  // 小巴礼让行人及人走后小巴重新起步期间，镜头平滑拉远并抬高，对准人与小巴的中点，完整呈现礼让与起步过程。
+  const bool hasYieldTarget=yieldShowcase||(yieldBlend>.01f);
+  const Vec3 toYieldBus{yieldTarget.x-root.x,0.f,yieldTarget.z-root.z};
+  const float yieldBusDist=length(toYieldBus);
+  if(hasYieldTarget&&yieldBlend>.01f){
+   const float openWeight=1.f-corridorBlend*.30f;
+   const float wideDist=std::max(distance,yieldBusDist>.5f?std::clamp(5.8f+yieldBusDist*.55f,7.2f,9.2f):7.6f);
    distance=distance+(wideDist-distance)*yieldBlend*openWeight;
-   pitch=pitch+(radians(18.5f)-pitch)*yieldBlend*openWeight;
+   pitch=pitch+(radians(21.f)-pitch)*yieldBlend*openWeight;
    fov=fov+(radians(48.f)-fov)*yieldBlend*openWeight;
-   if(corridorBlend<.50f) offset=lerpAngle(offset,radians(46.f),yieldBlend*.85f);
+   if(yieldBusDist>.5f&&corridorBlend<.55f){
+    const float busAz=std::atan2(toYieldBus.x,toYieldBus.z);
+    const float candA=std::remainder(busAz+radians(92.f),2.f*pi);
+    const float candB=std::remainder(busAz-radians(92.f),2.f*pi);
+    const float curRef=ready?rigAz:std::remainder(bearing+radians(48.f),2.f*pi);
+    const float broadsideAz=std::abs(std::remainder(candA-curRef,2.f*pi))<=std::abs(std::remainder(candB-curRef,2.f*pi))?candA:candB;
+    offset=lerpAngle(offset,std::remainder(broadsideAz-bearing,2.f*pi),yieldBlend*.90f);
+   } else if(corridorBlend<.55f) {
+    offset=lerpAngle(offset,radians(52.f),yieldBlend*.85f);
+   }
   }
   distance*=std::max(1.f,.95f/aspect);
 
-  // Subtle velocity lead room (bounded < 0.12m so actor stays cleanly centered).
+  // Subtle velocity lead room (bounded < 0.12m so actor stays cleanly centered), blended toward yielding bus midpoint during yield showcase.
   const Vec3 smoothFwd{std::sin(bearing),0.f,std::cos(bearing)};
   const float lead=std::clamp(actorSpeed*.030f,0.f,.12f);
-  const Vec3 focus=root+Vec3{0,.94f-.04f*runBlend,0}+smoothFwd*lead;
-  const float sideBias=.10f-.06f*corridorBlend;
+  Vec3 focus=root+Vec3{0,.94f-.04f*runBlend,0}+smoothFwd*lead;
+  if(yieldBlend>.01f&&yieldBusDist>.5f&&yieldBusDist<14.f&&corridorBlend<.55f){
+   const Vec3 busFocus=yieldTarget+Vec3{0,.85f,0};
+   focus=focus+(busFocus-focus)*(.36f*yieldBlend);
+  }
+  const float sideBias=(.10f-.06f*corridorBlend)*(1.f-yieldBlend);
 
   // Slope-parallel dolly track elevation.
   const auto slopeCompensatedPitch=[&](float az,float baseElev){
@@ -240,9 +266,10 @@ public:
   }
 
   // 4. Bridge/Corridor Breadcrumb-Trail Steadicam (glides dead-center along walked path: 0 pillar occlusion, silky 90/180 turns).
-  // In Director Cinema, keep oblique front-3/4 shots on the wide flat main bridge span, and switch to trail on steep/narrow ramps or shot 2.
-  const bool directorNeedsTrail=(shot==2)||(narrowBlend>.22f)||(std::abs(slopeAngle)>radians(8.f));
-  const bool useTrailMode=(yieldBlend<.25f)&&(corridorBlend>.22f)&&((director||done)?directorNeedsTrail:(angleIndex==0||angleIndex==3));
+  // In Director Cinema, keep oblique front-3/4 shots on the wide flat main bridge span AND the 2nd downhill ramp;
+  // use trail only on steep uphill/1st narrow downhill ramp or shot 2.
+  const bool directorNeedsTrail=!downhillSecondRamp&&((shot==2)||(narrowBlend>.28f)||(slopeAngle>radians(8.f))||(slopeAngle<-radians(8.f)&&corridorBlend>.5f));
+  const bool useTrailMode=(yieldBlend<.12f)&&(corridorBlend>.22f)&&((director||done)?directorNeedsTrail:(angleIndex==0||angleIndex==3));
   if(useTrailMode){
    float trailDist=2.62f+.24f*runBlend-.14f*narrowBlend;
    float eyeHeight=1.52f-.08f*runBlend;
@@ -411,28 +438,12 @@ public:
   float nextDist=rigDist,nextDistVel=rigDistVel;
   float nextPitch=rigPitch,nextPitchVel=rigPitchVel;
   float nextFov=rigFov,nextFovVel=rigFovVel;
-  springStepAngle(nextAz,nextAzVel,goalAz,4.4f+1.6f*corridorBlend,dt);
-  springStep(nextDist,nextDistVel,goalDist,4.8f,dt);
-  springStep(nextPitch,nextPitchVel,goalPitch,4.6f,dt);
-  springStep(nextFov,nextFovVel,targetFov,4.0f,dt);
-
-  if(shotChanged&&std::abs(std::remainder(targetAz-rigAz,2.f*pi))>radians(70.f)){
-   Camera cutCam=make(targetAz,targetDist,targetPitch,targetFov);
-   float cutAz=targetAz,cutDist=targetDist,cutPitch=targetPitch;
-   bool cutOk=q.safe(cutCam,root,aspect);
-   if(!cutOk)cutOk=findFallback(root,aspect,q,make,targetAz,targetAz,targetDist,targetPitch,targetFov,false,cutCam,cutAz,cutDist,cutPitch);
-   if(cutOk){
-    ++cuts;
-    value=cutCam;
-    rigAz=cutAz;rigDist=cutDist;rigPitch=cutPitch;rigFov=targetFov;
-    rigAzVel=rigDistVel=rigPitchVel=rigFovVel=0;eyeVel={};atVel={};
-    avoidAz=std::remainder(cutAz-targetAz,2.f*pi);
-    avoidDistScale=targetDist>1e-3f?std::clamp(cutDist/targetDist,.45f,1.2f):1.f;
-    avoidHold=.75f;
-    previousRoot=root;prevShot=shot;failed=false;
-    return;
-   }
-  }
+  // 电影巡游取消生硬硬切，改为临界阻尼平滑弧线转场，机位切换自然流畅。
+  const float azOmega=(director||done)?(2.6f+1.4f*corridorBlend):(4.4f+1.6f*corridorBlend);
+  springStepAngle(nextAz,nextAzVel,goalAz,azOmega,dt);
+  springStep(nextDist,nextDistVel,goalDist,3.6f,dt);
+  springStep(nextPitch,nextPitchVel,goalPitch,3.8f,dt);
+  springStep(nextFov,nextFovVel,targetFov,3.4f,dt);
 
   Camera stepped=make(nextAz,nextDist,nextPitch,nextFov);
   if(q.safe(stepped,root,aspect)&&!q.blocked(value.eye,stepped.eye,.16f)){

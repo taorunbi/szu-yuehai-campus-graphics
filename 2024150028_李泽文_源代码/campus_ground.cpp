@@ -260,13 +260,17 @@ void Scene::buildBridge() {
          translation(junction-Vec3{0,.11f,0})*rotationY(bridgeYaw)*scaling({3.45f,.22f,3.45f}));
     part(canopy,"南侧交叉口顶棚盖板",Cube,BridgeRoof,
          translation(junction+canopyHeight-Vec3{0,.05f,0})*rotationY(bridgeYaw)*scaling({3.55f,.14f,3.55f}));
-    const std::vector<Vec3> openArtSpan(bridgeToArt.begin(),bridgeToArt.begin()+4);
+    // 白连廊底板与深灰石材走道均从南侧交叉口平台外缘起铺，彻底消除同高面共面闪烁与直行错觉。
+    std::vector<Vec3> openArtSpan(bridgeToArt.begin(),bridgeToArt.begin()+4);
+    if(openArtSpan.size()>=2) {
+        const Vec3 artDir=normalize(openArtSpan[1]-openArtSpan[0]);
+        openArtSpan[0]=openArtSpan[0]+artDir*1.72f;
+    }
     strip(bridge,"致艺楼二层露天白连廊底板",openArtSpan,2.75f,Plaster,true);
-    // 深灰石材走道从南侧交叉口平台外缘起铺，避免黑色路面延伸进主跨左转下桥口造成直行错觉。
     std::vector<Vec3> openArtPave=openArtSpan;
     if(openArtPave.size()>=2) {
         const Vec3 artDir=normalize(openArtPave[1]-openArtPave[0]);
-        openArtPave[0]=openArtPave[0]+artDir*1.85f;
+        openArtPave[0]=openArtPave[0]+artDir*.15f;
     }
     for(Vec3& p : openArtPave) p.y+=.035f;
     strip(bridge,"致艺楼连廊深灰石材走道",openArtPave,2.38f,Road,false);

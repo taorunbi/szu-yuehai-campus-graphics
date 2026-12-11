@@ -222,6 +222,11 @@ Scene::Scene(const std::filesystem::path&characterDirectory) : shapes(ShapeCount
     compose();
 }
 
+int Scene::customMaterial(unsigned color,float rough,float metal,float emission) {
+    materials.push_back({rgb(color),rough,metal,emission,0,{1,1},Matte,1.f,false});
+    return int(materials.size())-1;
+}
+
 void Scene::paint() {
     textures={"","grass.tga","stone.tga","plaza.tga","concrete.tga","glass.tga","asphalt.tga",
               "north.tga","south.tga","art.tga","science.tga","bridge.tga","sangtian.tga",
@@ -358,7 +363,7 @@ void Scene::reset() {
     selectRoute(plan::Route::Bridge);
     spin=doorOpen=swanPhase=galleryLevel=0;
     shuttleDistance=shuttleWheelSpin=0;
-    shuttleArcs={};shuttleSpins={};shuttlesReady=false;shuttleYieldTimer=0.f;
+    shuttleArcs={};shuttleSpins={};shuttlesReady=false;shuttleYieldTimer=0.f;shuttleYieldBusIndex=-1;shuttleYieldBusPos={};trafficClock=0.f;
     barrierRaised=louverAngle=0;
     ballTime=shotTime=-1;
     doorRequested=galleryRequested=false;

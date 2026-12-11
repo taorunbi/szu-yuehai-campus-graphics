@@ -25,6 +25,61 @@ std::vector<Vec3> trackOutline(float radius,float straight,float level) {
 
 } // namespace
 
+void Scene::addGateGuard(int parent,Vec3 pos,float yaw,float phaseSeed) {
+    const int g=group("校门执勤门卫",parent,translation(pos)*rotationY(yaw));
+    const int mNavy=customMaterial(0x1b2b48,.74f,.06f);
+    const int mShirt=customMaterial(0x7ca7d9,.72f,.02f);
+    const int mShoe=customMaterial(0x181a1f,.45f,.10f);
+    const int mSkin=customMaterial(0xf2cbb0,.68f,0.f);
+    const int mHair=customMaterial(0x231d19,.78f,0.f);
+    const int mGold=customMaterial(0xe8c266,.26f,.72f);
+    const int mEye=customMaterial(0x1a1817,.25f,0.f);
+    // 双脚与西装执勤长裤（微站姿自然挺拔）
+    for(float sx : {-.105f,.105f}) {
+        box(g,"门卫皮鞋",{sx,.055f,.035f},{.11f,.10f,.23f},mShoe);
+        part(g,"门卫小腿",Cylinder,mNavy,placement({sx,.28f,0},{.115f,.40f,.12f}));
+        part(g,"门卫大腿",Cylinder,mNavy,placement({sx,.66f,0},{.14f,.40f,.145f}));
+    }
+    // 胯部、腰带与金扣
+    box(g,"门卫胯部",{0,.87f,0},{.34f,.15f,.20f},mNavy);
+    box(g,"门卫腰带",{0,.95f,0},{.355f,.055f,.215f},mShoe);
+    box(g,"腰带金扣",{0,.95f,.112f},{.07f,.05f,.02f},mGold,false);
+    // 浅蓝保安制服上衣、深蓝领带、肩章与胸徽
+    box(g,"门卫上身制服",{0,1.18f,0},{.37f,.42f,.21f},mShirt);
+    box(g,"制服立领",{0,1.39f,0},{.18f,.06f,.16f},mShirt);
+    box(g,"深蓝领带",{0,1.21f,.112f},{.055f,.26f,.022f},mNavy,false);
+    box(g,"胸前执勤徽章",{.10f,1.26f,.114f},{.065f,.075f,.018f},mGold,false);
+    box(g,"上衣左口袋",{-.10f,1.22f,.110f},{.09f,.09f,.015f},mNavy,false);
+    for(float sx : {-.20f,.20f})
+        box(g,"制服肩章",{sx,1.385f,0},{.11f,.035f,.09f},mNavy,false);
+    // 颈部与可转动的栩栩如生头部（五官、发型、大檐保安帽与帽徽）
+    part(g,"门卫颈部",Cylinder,mSkin,placement({0,1.43f,0},{.105f,.09f,.105f}));
+    const int headNode=group("门卫头部转轴",g,translation({0,1.53f,0}),true);
+    part(headNode,"门卫头型",Ball,mSkin,placement({0,0,0},{.205f,.235f,.215f}));
+    part(headNode,"门卫后脑短发",Ball,mHair,placement({0,.02f,-.025f},{.212f,.215f,.205f}),false);
+    box(headNode,"门卫左眉",{-.045f,.038f,.102f},{.038f,.012f,.015f},mHair,false);
+    box(headNode,"门卫右眉",{.045f,.038f,.102f},{.038f,.012f,.015f},mHair,false);
+    part(headNode,"门卫左眼",Ball,mEye,placement({-.042f,.015f,.102f},{.022f,.020f,.016f}),false);
+    part(headNode,"门卫右眼",Ball,mEye,placement({.042f,.015f,.102f},{.022f,.020f,.016f}),false);
+    box(headNode,"门卫鼻梁",{0,-.008f,.108f},{.022f,.038f,.022f},mSkin,false);
+    // 深蓝大檐执勤帽 + 亮黑帽檐 + 金色帽徽
+    part(headNode,"保安帽筒",Cylinder,mNavy,placement({0,.10f,0},{.22f,.085f,.225f}));
+    part(headNode,"保安帽顶",Cylinder,mNavy,placement({0,.15f,.01f},{.265f,.045f,.275f}));
+    box(headNode,"金色帽带",{0,.085f,.01f},{.225f,.022f,.23f},mGold,false);
+    box(headNode,"黑色帽檐",{0,.068f,.135f},{.20f,.018f,.10f},mShoe,false);
+    box(headNode,"金色帽徽",{0,.132f,.122f},{.042f,.046f,.02f},mGold,false);
+    // 可微动左右手臂
+    const int lArm=group("门卫左臂转轴",g,translation({-.24f,1.33f,0}),true);
+    part(lArm,"左上臂",Cylinder,mShirt,placement({0,-.13f,0},{.105f,.26f,.105f}));
+    part(lArm,"左前臂",Cylinder,mShirt,placement({0,-.34f,.02f},{.092f,.22f,.092f}));
+    part(lArm,"左手掌",Ball,mSkin,placement({0,-.47f,.03f},{.082f,.09f,.075f}));
+    const int rArm=group("门卫右臂转轴",g,translation({.24f,1.33f,0}),true);
+    part(rArm,"右上臂",Cylinder,mShirt,placement({0,-.13f,0},{.105f,.26f,.105f}));
+    part(rArm,"右前臂",Cylinder,mShirt,placement({0,-.34f,.02f},{.092f,.22f,.092f}));
+    part(rArm,"右手掌",Ball,mSkin,placement({0,-.47f,.03f},{.082f,.09f,.075f}));
+    gateGuards.push_back({headNode,lArm,rArm,phaseSeed});
+}
+
 void Scene::buildDistricts() {
     using namespace plan;
     const int north=group("北区运动场与教学生活区",root);
@@ -459,8 +514,9 @@ void Scene::buildDistricts() {
         box(entry,"校门字牌深紫背板",{lx,height*.60f,.382f},{1.40f,.42f,.04f},Purple);
         plaque(entry,sign,{lx,height*.60f,.410f},1.34f,.36f);
         box(entry,"字牌上方暖光灯条",{lx,height*.85f,.41f},{1.32f,.04f,.06f},Light,false);
-        // 景墙外后侧配精致玻璃门卫岗亭与门前花坛。
+        // 景墙外后侧配精致玻璃门卫岗亭与门前花坛，并配置 1 名执勤门卫。
         guardHouse(entry,lx-.22f,-1.18f,1.28f,1.12f,wall);
+        addGateGuard(entry,{lx+.62f,.05f,.58f},radians(14.f),float(gateGuards.size())*1.3f);
         planterBox(entry,lx-1.35f,.32f,.85f,1.15f);
         // 右侧对称呼应雕塑门柱 + 顶部柱灯 + 人行安全柱 + 花坛。
         const float rx=inner+.42f;
@@ -498,6 +554,8 @@ void Scene::buildDistricts() {
     box(lide,"立德门金色边框",{0,3.04f,1.11f},{2.74f,.60f,.04f},GoldAccent,false);
     plaque(lide,SignGateLide,{0,3.04f,1.142f},2.48f,.48f);
     guardHouse(lide,3.95f,-1.35f,1.65f,1.32f,Stone);
+    addGateGuard(lide,{3.05f,.05f,1.18f},radians(-16.f),.4f);
+    addGateGuard(lide,{-3.05f,.05f,1.18f},radians(18.f),2.1f);
     // 独立的教学模型道闸绕底座上的铰点转动，红白条分段便于观察运动（F 键完全兼容）。
     box(lide,"模型道闸底座",{-2.11f,.40f,1.45f},{.39f,.78f,.43f},Metal);
     barrier=group("立德门模型道闸铰点",lide,identity(),true);
@@ -522,6 +580,8 @@ void Scene::buildDistricts() {
     box(ligong,"立功门校名背板",{0,2.82f,.665f},{1.92f,.40f,.06f},Purple);
     plaque(ligong,SignGateLigong,{0,2.82f,.702f},1.76f,.32f);
     guardHouse(ligong,-3.25f,-1.18f,1.48f,1.22f,Plaster);
+    addGateGuard(ligong,{-2.28f,.05f,1.02f},radians(18.f),1.1f);
+    addGateGuard(ligong,{2.28f,.05f,1.02f},radians(-15.f),3.2f);
 
     // 3. 立业门（小西门主门）：深大红砖与浅石典雅门楼 + 叠檐顶盖 + 玻璃岗亭 + 暖光灯箱。
     const int liye=gate(north,"立业门",gateLiye,gateLiyeApproach,3.60f);
@@ -540,6 +600,8 @@ void Scene::buildDistricts() {
     box(liye,"立业门校名牌底",{0,2.67f,.632f},{1.68f,.36f,.06f},Purple);
     plaque(liye,SignGateLiye,{0,2.67f,.668f},1.52f,.28f);
     guardHouse(liye,2.68f,-1.08f,1.38f,1.15f,Brick);
+    addGateGuard(liye,{1.88f,.05f,.98f},radians(-14.f),0.8f);
+    addGateGuard(liye,{-1.88f,.05f,.98f},radians(16.f),2.7f);
 
     // 4. 致远门（沧海南区 1 号主门，按实景照片 100% 精修）：
     //    大跨深炭灰钢构格栅玻璃雨棚 + 多组成对细长深灰钢柱 + 极简纯白落地窗方盒岗亭（中央岛 + 侧边人行口）
@@ -581,6 +643,8 @@ void Scene::buildDistricts() {
     box(zhiyuan,"中央车道分隔岛",{0,.08f,0},{1.55f,.14f,4.10f},Stone,false);
     zhiyuanBooth(0.f, -.25f, 1.32f, 1.72f);
     zhiyuanBooth(-5.25f, -.25f, 1.48f, 1.72f);
+    addGateGuard(zhiyuan,{.92f,.05f,1.52f},radians(-12.f),0.5f);
+    addGateGuard(zhiyuan,{-4.35f,.05f,1.38f},radians(15.f),2.4f);
     // 双向车行道道闸机与人行不锈钢隔离栏。
     for (float side : {-1.f,1.f}) {
         box(zhiyuan,"车道道闸机箱",{side*1.02f,.42f,1.25f},{.26f,.76f,.30f},Metal);
@@ -643,6 +707,8 @@ void Scene::buildDistricts() {
         box(liyan,"中央岗亭轻挑檐顶",{0,1.66f,-.72f},{1.56f,.15f,1.76f},Plaster);
         box(liyan,"中央岗亭檐边饰线",{0,1.74f,-.72f},{1.60f,.05f,1.80f},Metal);
         box(liyan,"岗亭檐下暖光灯",{0,1.56f,-.12f},{.96f,.04f,.08f},Light,false);
+        addGateGuard(liyan,{.88f,.05f,.78f},radians(-18.f),1.6f);
+        addGateGuard(liyan,{-.88f,.05f,.78f},radians(18.f),3.8f);
         for (float side : {-1.f,1.f}) {
             box(liyan,"立言门道闸机箱",{side*.92f,.40f,.28f},{.24f,.72f,.28f},Metal);
             box(liyan,"立言门道闸横杆",{side*1.92f,.66f,.28f},{1.88f,.075f,.06f},GoldAccent,false);
