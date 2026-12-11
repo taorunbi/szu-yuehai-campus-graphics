@@ -147,7 +147,7 @@ void captureFrame(const std::filesystem::path& root,int w,int h) {
 struct Orbit {
     Action view=Action::Overview;
     Vec3 target{}, pan{};
-    float yaw{}, pitch{}, radius{}, rearYaw{}, canopyBlend{};
+    float yaw{}, pitch{}, radius{}, rearYaw{};
     Camera departing{};
     float flight=1.f;
     float zoomPending=0;
@@ -272,11 +272,9 @@ struct Orbit {
         pan=camera.at-focus(scene);flight=1.f;zoomPending=0;
         fieldOfView=camera.fov;
     }
-    void update(float dt,Vec3 heading,bool underCanopy=false,bool snap=false) {
+    void update(float dt,Vec3 heading,bool /*underCanopy*/=false,bool snap=false) {
         flight=std::min(1.f,flight+dt*1.6f);
-        if(view!=Action::Walk) { canopyBlend=0.f; return; }
-        const float targetCanopy=underCanopy ? 1.f : 0.f;
-        canopyBlend=snap ? targetCanopy : canopyBlend+(targetCanopy-canopyBlend)*(1-std::exp(-dt*5.5f));
+        if(view!=Action::Walk) return;
         const float rear=std::atan2(heading.x,heading.z)+pi;
         rearYaw=snap ? rear : rearYaw+std::remainder(rear-rearYaw,2*pi)*(1-std::exp(-dt*6.8f));
     }

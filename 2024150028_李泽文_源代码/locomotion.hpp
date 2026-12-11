@@ -38,6 +38,7 @@ inline plan::WalkSample roundedWalk(const Vec3*points,std::size_t count,float di
     }
     distance=std::max(0.f,distance);
     for(std::size_t i=1;i<count;++i){const Vec3 edge=points[i]-points[i-1];const float span=length(edge);
+        if(span<1e-6f)continue;
         if(distance<=span||i+1==count)return {points[i-1]+edge*std::clamp(distance/span,0.f,1.f),edge/span};distance-=span;}
     return {};
 }

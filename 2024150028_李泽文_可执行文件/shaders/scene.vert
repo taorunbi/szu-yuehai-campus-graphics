@@ -6,14 +6,12 @@ layout(location=2) in vec2 uv;
 
 uniform mat4 uModel;
 uniform mat4 uViewProjection;
-uniform mat4 uLightProjection;
 uniform float uTime;
 uniform float uWind;
 
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUv;
-out vec4 vLight;
 
 void main() {
     vec4 world = uModel * vec4(position, 1.0);
@@ -29,6 +27,5 @@ void main() {
     // 建筑构件存在非均匀缩放，使用模型矩阵左上 3x3 的逆转置变换法线以保持正交性。
     vNormal = transpose(inverse(mat3(uModel))) * normal;
     vUv = uv;
-    vLight = uLightProjection * world;
     gl_Position = uViewProjection * world;
 }

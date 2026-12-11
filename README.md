@@ -57,3 +57,11 @@ cmake --build build --config Release
 原始模型由miHoYo提供，MMD改造为观海。原始来源、使用说明及转换元数据与模型一起保留；本仓库备份不改变素材原有规则，也不授予新的分发许可。需要重新生成模型时，可阅读 [人物资源与本地安装](2024150028_李泽文_源代码/assets/characters/人物资源与本地安装.md)，使用 `tools/install_nilou.ps1`。此前正式分享ZIP继续保持不含妮露模型。
 
 外部人物资产、Quaternius CC0源动作及校园参考资料不是本项目原创。重定向、蒙皮、IK、次级动画、场馆交互与相机接入等实现有生成式AI参与；完整归属、来源与使用边界见资源声明。仓库未对第三方素材统一授予新许可证。
+
+## P1/P2补丁更新（2026-12-11）
+
+已应用 `szu_yuehai_p1_p2_fixes.patch`，更新运行版EXE与着色器。相机候选筛选、HUD缓存、Uniform资源及边界保护完成回归；局部受光方向和远玻璃雾色也已更新。
+
+MSVC Release、8项Python及8个C++检查通过，四条内置路线无不安全机位。真实运行截图及原始帧时间在运行目录 `截图/补丁更新_20261211`。完整累计说明见源码 `docs/项目工作记录与答辩准备.md`，原补丁副本见 `docs/patches`。
+
+[下载更新后的正式交付压缩包（GitHub Releases）](https://github.com/taorunbi/szu-yuehai-campus-graphics/releases/latest)。压缩包沿用此前六项交付结构；仓库中的妮露资源继续保留。

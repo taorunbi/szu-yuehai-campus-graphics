@@ -63,14 +63,17 @@ public:
    if(ready){Camera tracked=value;tracked.eye=tracked.eye+root-previousRoot;tracked.at=tracked.at+root-previousRoot;
     if(q.safe(tracked,root,aspect)){candidate=tracked;best=length(tracked.eye-desired.eye)*.8f;found=true;}}
    const float az=manualControl?std::atan2(raw.eye.x-root.x,raw.eye.z-root.z):bearing+offset;
+   struct Trial { Camera cam; float score; };
+   std::vector<Trial> trials;trials.reserve(144);
    for(float delta:{0.f,22.f,-22.f,45.f,-45.f,75.f,-75.f,105.f,-105.f,145.f,-145.f,180.f}){
     for(float dist:{distance,std::min(distance,3.1f),2.6f,2.25f})for(float elevation:{pitch,radians(3),radians(21)}){
      Camera trial=make(az+radians(delta),dist,elevation);
      const float score=std::abs(delta)*.025f+std::abs(dist-distance)*.7f+(ready?length(trial.eye-value.eye)*.55f:0);
-     if(score>=best||!q.safe(trial,root,aspect))continue;
-     candidate=trial;best=score;found=true;
+     if(score<best)trials.push_back({trial,score});
     }
    }
+   std::sort(trials.begin(),trials.end(),[](const Trial& a,const Trial& b){return a.score<b.score;});
+   for(const auto& t:trials){if(q.safe(t.cam,root,aspect)){candidate=t.cam;best=t.score;found=true;break;}}
   }
   failed=!found;
   if(!found){clock=previousClock;arrival=previousArrival;director=previousDirector;done=previousDone;holding=true;previousRoot=root;return;}

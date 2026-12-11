@@ -32,12 +32,14 @@ struct FrameTrace {
         wchar_t*value=nullptr;std::size_t length=0;
         if(_wdupenv_s(&value,&length,L"SZU_PROFILE_PATH")==0&&value)path=value;
         std::free(value);
-#else
+#elif defined(_WIN32)
         if(const wchar_t*value=_wgetenv(L"SZU_PROFILE_PATH"))path=value;
+#else
+        if(const char*value=std::getenv("SZU_PROFILE_PATH"))destination=std::filesystem::path(value);
 #endif
-        if(!path.empty()){
-            destination=std::filesystem::path(path);
-            file.open(std::filesystem::path(path));
+        if(!path.empty())destination=std::filesystem::path(path);
+        if(!destination.empty()){
+            file.open(destination);
             if(file)file<<"frame,mode,width,height,raw_ms,update_ms,compose_ms,render_ms,hud_ms,swap_ms,gpu_ms\n";
         }
     }

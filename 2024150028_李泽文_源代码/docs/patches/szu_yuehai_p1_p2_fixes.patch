@@ -1,0 +1,478 @@
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/camera_obstacles.cpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/camera_obstacles.cpp"
+index 9b93abd..1ecb768 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/camera_obstacles.cpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/camera_obstacles.cpp"
+@@ -115,7 +115,7 @@ bool CameraObstacles::volumeIntersects(const Tree&t,int index,const std::array<C
+   for(const auto&p:planes){int out=0;for(int k=0;k<count;++k){const Vec3 v=a[k],w=a[(k+1)%count];const float dv=dot(p.normal,v)+p.offset,dw=dot(p.normal,w)+p.offset;
+     const bool inside=dv>=-1e-5f,next=dw>=-1e-5f;
+     if(inside)b[out++]=v;
+-    if(inside!=next)b[out++]=v+(w-v)*(dv/(dv-dw));}
++    if(inside!=next)b[out++]=v+(w-v)*std::clamp(dv/(dv-dw),0.f,1.f);}
+    count=out;if(!count)break;a=b;
+   }
+   if(count){lastHit=tri;return true;}
+@@ -148,11 +148,13 @@ bool CameraObstacles::safe(const Camera&c,Vec3 root,float aspect)const{
+  const Vec3 f=normalize(c.at-c.eye),right=normalize(cross(f,{0,1,0})),up=cross(right,f);
+  if(length(c.at-c.eye)<.75f||occupied(c.eye)||occupied(root+Vec3{0,.85f,0})||blocked(c.eye,c.eye,.20f))return false;
+  const float slope=std::tan(c.fov*.5f),near=c.nearPlane()+.08f;
++ std::array<Vec3,9> samples{};int n=0;
+  for(float y:{.13f,.85f,1.68f})for(float side:{-.34f,0.f,.34f}){
+   const Vec3 p=root+Vec3{0,y,0}+right*side,d=p-c.eye;const float z=dot(d,f);
+   if(z<near||std::abs(dot(d,right))>z*slope*aspect*.88f||std::abs(dot(d,up))>z*slope*.90f)return false;
+-  if(blocked(c.eye,p,.018f))return false;
++  samples[n++]=p;
+  }
++ for(int i=0;i<n;++i)if(blocked(c.eye,samples[i],.018f))return false;
+  return !silhouetteBlocked(c.eye,root,right);
+ }
+ bool CameraObstacles::occupied(Vec3 p)const{
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/character.cpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/character.cpp"
+index 5587d92..bdc589b 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/character.cpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/character.cpp"
+@@ -89,7 +89,7 @@ void CharacterPose::interpolate(const std::string&name,float time,bool normalize
+     local.resize(asset->bones.size());
+     const auto it=std::find_if(asset->clips.begin(),asset->clips.end(),[&](const auto&c){return c.name==name;});if(it==asset->clips.end()){for(std::size_t i=0;i<local.size();++i)local[i]=asset->bones[i].rest;return;}
+     const auto&c=*it;const float span=float(c.frameCount-1);float f=std::fmod(std::max(0.f,time)*(normalized?span:c.fps),span);unsigned lo=unsigned(f),hi=std::min(c.frameCount-1,lo+1);float t=f-lo;
+-    for(std::size_t i=0;i<local.size();++i){auto a=c.frames[lo*local.size()+i],b=c.frames[hi*local.size()+i];auto&v=local[i];v.t=a.t*(1-t)+b.t*t;v.s=a.s*(1-t)+b.s*t;float d=0;for(int k=0;k<4;++k)d+=a.q[k]*b.q[k];float qlen=0;for(int k=0;k<4;++k){v.q[k]=a.q[k]*(1-t)+b.q[k]*t*(d<0?-1.f:1.f);qlen+=v.q[k]*v.q[k];}for(float&q:v.q)q/=std::sqrt(qlen);}
++    for(std::size_t i=0;i<local.size();++i){auto a=c.frames[lo*local.size()+i],b=c.frames[hi*local.size()+i];auto&v=local[i];v.t=a.t*(1-t)+b.t*t;v.s=a.s*(1-t)+b.s*t;float d=0;for(int k=0;k<4;++k)d+=a.q[k]*b.q[k];float qlen=0;for(int k=0;k<4;++k){v.q[k]=a.q[k]*(1-t)+b.q[k]*t*(d<0?-1.f:1.f);qlen+=v.q[k]*v.q[k];}for(float&q:v.q)q/=std::sqrt(std::max(qlen,1e-12f));}
+ }
+ void CharacterPose::sample(const std::string&name,float time){interpolate(name,time,false,sampleA);compose(sampleA);}
+ void CharacterPose::locomotion(float phase,float idleTime,float moving,float running){
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/cinematic_camera.hpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/cinematic_camera.hpp"
+index 9499c91..c34e1bf 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/cinematic_camera.hpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/cinematic_camera.hpp"
+@@ -63,14 +63,17 @@ public:
+    if(ready){Camera tracked=value;tracked.eye=tracked.eye+root-previousRoot;tracked.at=tracked.at+root-previousRoot;
+     if(q.safe(tracked,root,aspect)){candidate=tracked;best=length(tracked.eye-desired.eye)*.8f;found=true;}}
+    const float az=manualControl?std::atan2(raw.eye.x-root.x,raw.eye.z-root.z):bearing+offset;
++   struct Trial { Camera cam; float score; };
++   std::vector<Trial> trials;trials.reserve(144);
+    for(float delta:{0.f,22.f,-22.f,45.f,-45.f,75.f,-75.f,105.f,-105.f,145.f,-145.f,180.f}){
+     for(float dist:{distance,std::min(distance,3.1f),2.6f,2.25f})for(float elevation:{pitch,radians(3),radians(21)}){
+      Camera trial=make(az+radians(delta),dist,elevation);
+      const float score=std::abs(delta)*.025f+std::abs(dist-distance)*.7f+(ready?length(trial.eye-value.eye)*.55f:0);
+-     if(score>=best||!q.safe(trial,root,aspect))continue;
+-     candidate=trial;best=score;found=true;
++     if(score<best)trials.push_back({trial,score});
+     }
+    }
++   std::sort(trials.begin(),trials.end(),[](const Trial& a,const Trial& b){return a.score<b.score;});
++   for(const auto& t:trials){if(q.safe(t.cam,root,aspect)){candidate=t.cam;best=t.score;found=true;break;}}
+   }
+   failed=!found;
+   if(!found){clock=previousClock;arrival=previousArrival;director=previousDirector;done=previousDone;holding=true;previousRoot=root;return;}
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/frame_timing.hpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/frame_timing.hpp"
+index 9dce926..77e20ca 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/frame_timing.hpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/frame_timing.hpp"
+@@ -32,12 +32,14 @@ struct FrameTrace {
+         wchar_t*value=nullptr;std::size_t length=0;
+         if(_wdupenv_s(&value,&length,L"SZU_PROFILE_PATH")==0&&value)path=value;
+         std::free(value);
+-#else
++#elif defined(_WIN32)
+         if(const wchar_t*value=_wgetenv(L"SZU_PROFILE_PATH"))path=value;
++#else
++        if(const char*value=std::getenv("SZU_PROFILE_PATH"))destination=std::filesystem::path(value);
+ #endif
+-        if(!path.empty()){
+-            destination=std::filesystem::path(path);
+-            file.open(std::filesystem::path(path));
++        if(!path.empty())destination=std::filesystem::path(path);
++        if(!destination.empty()){
++            file.open(destination);
+             if(file)file<<"frame,mode,width,height,raw_ms,update_ms,compose_ms,render_ms,hud_ms,swap_ms,gpu_ms\n";
+         }
+     }
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/hud.cpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/hud.cpp"
+index fa1118a..37ec03f 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/hud.cpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/hud.cpp"
+@@ -7,6 +7,7 @@
+ // ============================================================================
+ #include "hud.hpp"
+ 
++#include <chrono>
+ #include <cwchar>
+ #include <numeric>
+ #include <stdexcept>
+@@ -42,7 +43,12 @@ void Hud::clearLabels() {
+ const Hud::Glyph& Hud::raster(const std::wstring& value,int size,bool title) {
+     // 使用 GDI 把中文绘制为灰度覆盖率，并在同一个 OpenGL 窗口内混合显示。
+     const auto key=std::make_pair(title ? -size : size,value);
+-    if(auto found=labels.find(key);found!=labels.end()) return found->second;
++    if(auto found=labels.find(key);found!=labels.end()) { found->second.lastUsed=frameCounter; return found->second; }
++    while(labels.size()>=512) {
++        auto oldest=std::min_element(labels.begin(),labels.end(),[](const auto& a,const auto& b){ return a.second.lastUsed<b.second.lastUsed; });
++        glDeleteTextures(1,&oldest->second.texture);
++        labels.erase(oldest);
++    }
+     HDC dc=CreateCompatibleDC(nullptr);
+     if (!dc) throw std::runtime_error("Cannot allocate UI draw context.");
+     HFONT font=CreateFontW(-size,0,0,0,title ? FW_SEMIBOLD : FW_NORMAL,FALSE,FALSE,FALSE,
+@@ -91,7 +97,7 @@ const Hud::Glyph& Hud::raster(const std::wstring& value,int size,bool title) {
+     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,ClampToEdge);
+     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,ClampToEdge);
+-    return labels.emplace(key,Glyph{id,w,h}).first->second;
++    return labels.emplace(key,Glyph{id,w,h,frameCounter}).first->second;
+ }
+ 
+ void Hud::quad(Rect r,Color c,float radius,GLuint texture,int mode) {
+@@ -121,7 +127,7 @@ Command Hud::hit(int x,int y) const {
+ }
+ 
+ void Hud::render(int w,int h,const HudState& state) {
+-    if (labels.size()>500) clearLabels();
++    ++frameCounter;
+     clearHitTargets();
+     const float s=std::clamp(std::min(w/1390.f,h/865.f),.49f,1.46f);
+     const float margin=24*s;
+@@ -268,9 +274,15 @@ void Hud::render(int w,int h,const HudState& state) {
+                                  (state.focus==Action::Walk ? 171.f : 106.f))*s;
+         block({margin,topY,392*s,252*s},rgba(0x231a21,.92f),9*s);
+         text(margin+13*s,topY+9*s,L"F3 图形学实时渲染信息与对比面板",int(14.5f*s),bright,true);
++        const double nowSec=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
++        if(debugSnapshotTime<0 || nowSec-debugSnapshotTime>=0.25) {
++            debugSnapshotTime=nowSec;
++            debugFps=int(std::round(state.fps));
++            debugFrameMs=state.frameMs;
++        }
+         wchar_t fpsLine[96];
+         std::swprintf(fpsLine,96,L"帧率: %d FPS (%.1f ms)  ·  MSAA %dx",
+-                      int(std::round(state.fps)),state.frameMs,st.samples);
++                      debugFps,debugFrameMs,st.samples);
+         const std::wstring shadowLine=cfg.shadows
+             ? L"阴影图: "+std::to_wstring(st.shadowSize)+L"² (绘 "+std::to_wstring(st.shadowDrawn)+L" / 剔 "+std::to_wstring(st.shadowCulled)+L")"
+             : L"阴影图: 已关闭（点击下方按钮实时恢复）";
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/hud.hpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/hud.hpp"
+index 03a7db0..7cc5316 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/hud.hpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/hud.hpp"
+@@ -66,11 +66,15 @@ public:
+ private:
+     struct Rect { float x,y,w,h; };
+     struct Color { float r,g,b,a; };
+-    struct Glyph { GLuint texture; int w,h; };
++    struct Glyph { GLuint texture; int w,h; unsigned long long lastUsed=0; };
+     struct Button { Rect bounds; Command command; };
+     Program program;
+     GLuint vao{}, vbo{}, atlas{};
+     std::map<std::pair<int,std::wstring>,Glyph> labels;
++    unsigned long long frameCounter=0;
++    double debugSnapshotTime=-1.0;
++    int debugFps=60;
++    float debugFrameMs=16.6f;
+     std::vector<Button> buttons;
+     Rect mapRect{};
+ 
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/locomotion.hpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/locomotion.hpp"
+index d99e58c..41cf40e 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/locomotion.hpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/locomotion.hpp"
+@@ -38,6 +38,7 @@ inline plan::WalkSample roundedWalk(const Vec3*points,std::size_t count,float di
+     }
+     distance=std::max(0.f,distance);
+     for(std::size_t i=1;i<count;++i){const Vec3 edge=points[i]-points[i-1];const float span=length(edge);
++        if(span<1e-6f)continue;
+         if(distance<=span||i+1==count)return {points[i-1]+edge*std::clamp(distance/span,0.f,1.f),edge/span};distance-=span;}
+     return {};
+ }
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/main.cpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/main.cpp"
+index 166a827..bed5476 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/main.cpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/main.cpp"
+@@ -147,7 +147,7 @@ void captureFrame(const std::filesystem::path& root,int w,int h) {
+ struct Orbit {
+     Action view=Action::Overview;
+     Vec3 target{}, pan{};
+-    float yaw{}, pitch{}, radius{}, rearYaw{}, canopyBlend{};
++    float yaw{}, pitch{}, radius{}, rearYaw{};
+     Camera departing{};
+     float flight=1.f;
+     float zoomPending=0;
+@@ -272,11 +272,9 @@ struct Orbit {
+         pan=camera.at-focus(scene);flight=1.f;zoomPending=0;
+         fieldOfView=camera.fov;
+     }
+-    void update(float dt,Vec3 heading,bool underCanopy=false,bool snap=false) {
++    void update(float dt,Vec3 heading,bool /*underCanopy*/=false,bool snap=false) {
+         flight=std::min(1.f,flight+dt*1.6f);
+-        if(view!=Action::Walk) { canopyBlend=0.f; return; }
+-        const float targetCanopy=underCanopy ? 1.f : 0.f;
+-        canopyBlend=snap ? targetCanopy : canopyBlend+(targetCanopy-canopyBlend)*(1-std::exp(-dt*5.5f));
++        if(view!=Action::Walk) return;
+         const float rear=std::atan2(heading.x,heading.z)+pi;
+         rearYaw=snap ? rear : rearYaw+std::remainder(rear-rearYaw,2*pi)*(1-std::exp(-dt*6.8f));
+     }
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/renderer.cpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/renderer.cpp"
+index fb9f986..59d442e 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/renderer.cpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/renderer.cpp"
+@@ -103,6 +103,7 @@ struct QualityProfile { int reflectionPercent, shadowPercent, minimumShadow, max
+ constexpr QualityProfile highQuality{75,185,1536,3072,4};
+ 
+ Bounds meshBounds(const Vertices& vertices) {
++    if (vertices.empty()) return {};
+     Vec3 low=vertices.front().p, high=low;
+     for (const Vertex& vertex:vertices) {
+         const Vec3 p=vertex.p;
+@@ -133,6 +134,8 @@ Program::~Program() {
+     if (handle) gl.DeleteProgram(handle);
+ }
+ void Program::load(const std::filesystem::path& dir,const char* stem) {
++    if (handle) { gl.DeleteProgram(handle); handle=0; }
++    uniforms.clear();
+     const GLuint vert=compile(VertexShader,dir/(std::string(stem)+".vert"));
+     GLuint frag=0;
+     try { frag=compile(FragmentShader,dir/(std::string(stem)+".frag")); }
+@@ -154,9 +157,10 @@ void Program::load(const std::filesystem::path& dir,const char* stem) {
+     }
+ }
+ GLint Program::location(const char* name) const {
+-    auto found=uniforms.find(name);
++    const std::string key(name);
++    auto found=uniforms.find(key);
+     if (found!=uniforms.end()) return found->second;
+-    return uniforms.emplace(name,gl.GetUniformLocation(handle,name)).first->second;
++    return uniforms.emplace(key,gl.GetUniformLocation(handle,name)).first->second;
+ }
+ 
+ Renderer::~Renderer() {
+@@ -200,7 +204,6 @@ void Renderer::init(const std::filesystem::path& root,const Scene& scene) {
+         shape.count=GLsizei(vertices.size());
+         shape.bounds=meshBounds(vertices);
+     }
+-    cacheLabelOccluders(scene);
+     gl.GenVertexArrays(1,&emptyArray);
+     for (const auto& filename:scene.textures)
+         images.push_back(texture(filename.empty() ? std::filesystem::path{} : root/"assets"/filename));
+@@ -291,67 +294,14 @@ void Renderer::resizeScreen(int w,int h,int samples) {
+     gl.BindFramebuffer(Framebuffer,0);
+ }
+ 
+-void Renderer::cacheLabelOccluders(const Scene& scene) {
+-    std::vector<Mat4> transforms(scene.nodes.size());
+-    activeLayers.resize(1,true);
+-    for (size_t i=0;i<scene.nodes.size();++i) {
+-        const Node& node=scene.nodes[i];
+-        const Mat4 world=node.parent<0 ? node.local : transforms[node.parent]*node.local;
+-        transforms[i]=world;
+-        if (node.layer>=int(activeLayers.size())) activeLayers.resize(node.layer+1);
+-        if (node.moving || node.geometry!=Cube || scene.materials[node.material].surface!=Matte) continue;
+-
+-        const Vec3 x{world.m[0],world.m[1],world.m[2]}, y{world.m[4],world.m[5],world.m[6]};
+-        const Vec3 z{world.m[8],world.m[9],world.m[10]};
+-        const Vec3 scale{length(x),length(y),length(z)};
+-        Bounds local=meshes[node.geometry].bounds;
+-        // 只用有足够厚度的原始墙体或楼体作为遮挡体，室内薄片和合批不参与。
+-        if (scale.x*local.half.x<.65f || scale.y*local.half.y<.50f || scale.z*local.half.z<.65f)
+-            continue;
+-        Mat4 inverse;
+-        if (!inverseAffine(world,inverse)) continue;
+-        local.half=local.half-Vec3{.08f/scale.x,.08f/scale.y,.08f/scale.z};
+-        labelOccluders.push_back({local,transformBounds(local,world),inverse,node.layer,node.material});
+-    }
+-}
+-
+-void Renderer::prepareVisibility(const Scene& scene,const ViewFrustum& frustum,bool openBridge) {
++void Renderer::prepareVisibility(const Scene& scene) {
+     frameItems.clear();
+     frameItems.reserve(scene.drawItems.size());
+-    std::fill(activeLayers.begin(),activeLayers.end(),false);
+     for (const DrawItem& item:scene.drawItems) {
+         const GpuShape& shape=meshes[item.geometry];
+         if (shape.count==0) continue;
+         frameItems.push_back({&item,transformBounds(shape.bounds,item.world)});
+-        activeLayers[item.layer]=true;
+-    }
+-
+-    activeOccluders.clear();
+-    const bool gymSection=scene.exhibitActive(Exhibit::GymSection);
+-    for (const LabelOccluder& box:labelOccluders) {
+-        if (activeLayers[box.layer] && !(openBridge && box.material==BridgeRoof) &&
+-            !(gymSection && box.material==GymRoof) && frustum.intersects(box.world))
+-            activeOccluders.push_back(&box);
+-    }
+-}
+-
+-bool Renderer::labelOccluded(const Camera& camera,Vec3 anchor) const {
+-    const Vec3 ray=anchor-camera.eye;
+-    const float distance=length(ray);
+-    if (distance<2.f) return false;
+-    // 缩短射线末端，标签仍可标注其所在的同一栋楼。
+-    const float endpointMargin=std::clamp(distance*.025f,.55f,2.2f);
+-    const Vec3 end=anchor-ray*(endpointMargin/distance);
+-    for (const LabelOccluder* box:activeOccluders) {
+-        const Vec3 gap=anchor-box->world.center;
+-        if (std::abs(gap.x)<=box->world.half.x && std::abs(gap.z)<=box->world.half.z &&
+-            gap.y>=-box->world.half.y) continue;
+-        if (!intersectsSegment(box->world,camera.eye,end)) continue;
+-        const Vec3 eye=transformPoint(box->inverse,camera.eye);
+-        if (!box->local.contains(eye) &&
+-            intersectsSegment(box->local,eye,transformPoint(box->inverse,end))) return true;
+     }
+-    return false;
+ }
+ 
+ void Renderer::drawGeometry(int geometry) {
+@@ -421,7 +371,8 @@ void Renderer::draw(const DrawItem& item,const Material& material,bool windEnabl
+     sceneProgram.set("uTiling",material.repeat);
+     sceneProgram.set("uSurface",int(material.surface));
+     sceneProgram.set("uToon",material.toon?1:0);
+-    if(material.toon)glDisable(GL_CULL_FACE);
++    const GLboolean cullEnabled=glIsEnabled(GL_CULL_FACE);
++    if(material.toon && cullEnabled)glDisable(GL_CULL_FACE);
+     float detail=0.f;
+     switch (item.material) {
+         case Stone: case Paving: case RoofStone: case BaseStone: case MountainRock: detail=.092f; break;
+@@ -448,7 +399,7 @@ void Renderer::draw(const DrawItem& item,const Material& material,bool windEnabl
+     sceneProgram.set("uWindowGlow",windowGlow);
+     glBindTexture(GL_TEXTURE_2D,images[material.texture]);
+     drawGeometry(item.geometry);
+-    if(material.toon)glEnable(GL_CULL_FACE);
++    if(material.toon && cullEnabled)glEnable(GL_CULL_FACE);
+ }
+ 
+ // 先绘不透明场景，再在远平面补天空：早深度测试跳过被场景遮住的昂贵云层着色。
+@@ -559,7 +510,7 @@ void Renderer::render(const Scene& scene,const Camera& camera,int w,int h,float
+     const Mat4 light=shadowProjection(camera,sun,shadowSide);
+     const float aspect=float(w)/h;
+     const ViewFrustum visible(perspective(camera.fov,aspect,camera.nearPlane(),Camera::farPlane)*camera.view());
+-    prepareVisibility(scene,visible,openBridge);
++    prepareVisibility(scene);
+     if (config.shadows) depthPass(light,openBridge);
+     const bool waterVisible=config.reflection && std::any_of(frameItems.begin(),frameItems.end(),[&](const BoundedItem& data) {
+         return scene.materials[data.item->material].surface==Water && visible.intersects(data.world);
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/renderer.hpp" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/renderer.hpp"
+index dc5f9cc..7781c19 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/renderer.hpp"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/renderer.hpp"
+@@ -27,7 +27,7 @@ public:
+ 
+ private:
+     GLuint handle{};
+-    mutable std::unordered_map<std::string_view,GLint> uniforms;
++    mutable std::unordered_map<std::string,GLint> uniforms;
+ };
+ 
+ struct RenderStats {
+@@ -51,22 +51,13 @@ public:
+     void render(const Scene& scene,const Camera& camera,int w,int h,float time,float evening,
+                 bool openBridge,const RenderConfig& config={});
+     const RenderStats& stats() const { return frameStats; }
+-    bool labelOccluded(const Camera& camera,Vec3 anchor) const;
+ 
+ private:
+     struct GpuShape { GLuint array{}, buffer{}; GLsizei count{}; Bounds bounds{}; };
+     struct BoundedItem { const DrawItem* item; Bounds world; };
+-    struct LabelOccluder {
+-        Bounds local,world;
+-        Mat4 inverse;
+-        int layer,material;
+-    };
+     std::vector<GpuShape> meshes;
+     std::vector<GLuint> images;
+     std::vector<BoundedItem> frameItems;
+-    std::vector<LabelOccluder> labelOccluders;
+-    std::vector<const LabelOccluder*> activeOccluders;
+-    std::vector<bool> activeLayers;
+     Program sceneProgram, depthProgram, skyProgram;
+     GLuint depthFbo{}, depthTexture{}, mirrorFbo{}, mirrorTexture{}, mirrorDepth{}, emptyArray{};
+     GLuint screenFbo{}, screenColor{}, screenDepth{};
+@@ -77,8 +68,7 @@ private:
+     RenderStats frameStats;
+     std::vector<const DrawItem*> glassSections;
+ 
+-    void cacheLabelOccluders(const Scene& scene);
+-    void prepareVisibility(const Scene& scene,const ViewFrustum& frustum,bool openBridge);
++    void prepareVisibility(const Scene& scene);
+     void resizeShadow(int side);
+     void resizeMirror(int width,int height);
+     void resizeScreen(int w,int h,int samples);
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/shaders/scene.frag" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/shaders/scene.frag"
+index 62a0439..9a28546 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/shaders/scene.frag"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/shaders/scene.frag"
+@@ -4,7 +4,6 @@
+ in vec3 vWorld;
+ in vec3 vNormal;
+ in vec2 vUv;
+-in vec4 vLight;
+ 
+ uniform sampler2D uAlbedo;
+ uniform sampler2D uShadow;
+@@ -158,11 +157,13 @@ vec3 materialNormal(vec3 n, float distanceToEye) {
+ }
+ 
+ // 展廊展项灯、图书馆门厅灯与全校蓝调路灯照明。
+-vec3 smallLights() {
++vec3 smallLights(vec3 n) {
+     vec3 gap = uGalleryPosition - vWorld;
+-    vec3 gallery = vec3(1.05, 0.64, 0.28) * uGallery * exp(-0.14 * dot(gap, gap)) * max(0.16, clamp(gap.y + 0.35, 0.0, 1.0));
++    float galFace = max(dot(n, normalize(gap)), 0.0);
++    vec3 gallery = vec3(1.05, 0.64, 0.28) * uGallery * exp(-0.14 * dot(gap, gap)) * max(0.16, clamp(gap.y + 0.35, 0.0, 1.0)) * (0.15 + 0.85 * galFace);
+     vec3 lobbyDelta = uLobbyLightPosition - vWorld;
+-    vec3 lobby = vec3(1.0, 0.87, 0.66) * 0.72 * exp(-0.085 * dot(lobbyDelta, lobbyDelta)) * clamp(lobbyDelta.y, 0.12, 1.0);
++    float lobFace = max(dot(n, normalize(lobbyDelta)), 0.0);
++    vec3 lobby = vec3(1.0, 0.87, 0.66) * 0.72 * exp(-0.085 * dot(lobbyDelta, lobbyDelta)) * clamp(lobbyDelta.y, 0.12, 1.0) * (0.15 + 0.85 * lobFace);
+     if (uEvening < 0.001) return gallery + lobby;
+ 
+     // 覆盖天人广场、图书馆、档案馆、文山湖、白石路、召南桥、致艺楼、桑田广场、致理楼与南区宿舍的 14 组暖光路灯。
+@@ -186,7 +187,8 @@ vec3 smallLights() {
+     for (int i = 0; i < 14; ++i) {
+         vec3 d = lamps[i] - vWorld;
+         float dist2 = dot(d, d);
+-        light += 0.88 * exp(-0.048 * dist2) * clamp(d.y * 0.45 + 0.35, 0.10, 1.0);
++        float facing = max(dot(n, d * inversesqrt(max(dist2, 1e-4))), 0.0);
++        light += 0.88 * exp(-0.048 * dist2) * clamp(d.y * 0.45 + 0.35, 0.10, 1.0) * (0.12 + 0.88 * facing);
+     }
+     return gallery + lobby + vec3(1.00, 0.67, 0.34) * light * uEvening;
+ }
+@@ -311,7 +313,8 @@ void main() {
+         vec3 glassLin = mix(glassTint, envRefl * 1.15, clamp(fresnel * 0.78, 0.0, 0.9))
+                       + direct * spec * ndl * visibility * 0.35;
+         vec3 glassOut = pow(acesToneMap(glassLin), vec3(1.0 / 2.2));
+-        color = vec4(glassOut, clamp(uMaterial.w + fresnel * 0.44, 0.0, 0.95));
++        float aerialGlass = smoothstep(235.0, 580.0, distanceToEye);
++        color = vec4(mix(glassOut, fogColorSrgb, aerialGlass), clamp(uMaterial.w + fresnel * 0.44, 0.0, 0.95));
+         return;
+     }
+ 
+@@ -362,7 +365,7 @@ void main() {
+         }
+     }
+ 
+-    vec3 localLights = base * smallLights();
++    vec3 localLights = base * smallLights(n);
+     vec3 emissive = base * uMaterial.z * (0.55 + 0.95 * uEvening) + windowEmit;
+ 
+     vec3 linear = ambientDiff + sunContrib + envSpec + localLights + emissive;
+diff --git "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/shaders/scene.vert" "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/shaders/scene.vert"
+index ccb8141..7b0bdd8 100644
+--- "a/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/shaders/scene.vert"
++++ "b/2024150028_\346\235\216\346\263\275\346\226\207_\346\272\220\344\273\243\347\240\201/shaders/scene.vert"
+@@ -6,14 +6,12 @@ layout(location=2) in vec2 uv;
+ 
+ uniform mat4 uModel;
+ uniform mat4 uViewProjection;
+-uniform mat4 uLightProjection;
+ uniform float uTime;
+ uniform float uWind;
+ 
+ out vec3 vWorld;
+ out vec3 vNormal;
+ out vec2 vUv;
+-out vec4 vLight;
+ 
+ void main() {
+     vec4 world = uModel * vec4(position, 1.0);
+@@ -29,6 +27,5 @@ void main() {
+     // 建筑构件存在非均匀缩放，使用模型矩阵左上 3x3 的逆转置变换法线以保持正交性。
+     vNormal = transpose(inverse(mat3(uModel))) * normal;
+     vUv = uv;
+-    vLight = uLightProjection * world;
+     gl_Position = uViewProjection * world;
+ }

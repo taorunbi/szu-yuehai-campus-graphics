@@ -89,7 +89,7 @@ void CharacterPose::interpolate(const std::string&name,float time,bool normalize
     local.resize(asset->bones.size());
     const auto it=std::find_if(asset->clips.begin(),asset->clips.end(),[&](const auto&c){return c.name==name;});if(it==asset->clips.end()){for(std::size_t i=0;i<local.size();++i)local[i]=asset->bones[i].rest;return;}
     const auto&c=*it;const float span=float(c.frameCount-1);float f=std::fmod(std::max(0.f,time)*(normalized?span:c.fps),span);unsigned lo=unsigned(f),hi=std::min(c.frameCount-1,lo+1);float t=f-lo;
-    for(std::size_t i=0;i<local.size();++i){auto a=c.frames[lo*local.size()+i],b=c.frames[hi*local.size()+i];auto&v=local[i];v.t=a.t*(1-t)+b.t*t;v.s=a.s*(1-t)+b.s*t;float d=0;for(int k=0;k<4;++k)d+=a.q[k]*b.q[k];float qlen=0;for(int k=0;k<4;++k){v.q[k]=a.q[k]*(1-t)+b.q[k]*t*(d<0?-1.f:1.f);qlen+=v.q[k]*v.q[k];}for(float&q:v.q)q/=std::sqrt(qlen);}
+    for(std::size_t i=0;i<local.size();++i){auto a=c.frames[lo*local.size()+i],b=c.frames[hi*local.size()+i];auto&v=local[i];v.t=a.t*(1-t)+b.t*t;v.s=a.s*(1-t)+b.s*t;float d=0;for(int k=0;k<4;++k)d+=a.q[k]*b.q[k];float qlen=0;for(int k=0;k<4;++k){v.q[k]=a.q[k]*(1-t)+b.q[k]*t*(d<0?-1.f:1.f);qlen+=v.q[k]*v.q[k];}for(float&q:v.q)q/=std::sqrt(std::max(qlen,1e-12f));}
 }
 void CharacterPose::sample(const std::string&name,float time){interpolate(name,time,false,sampleA);compose(sampleA);}
 void CharacterPose::locomotion(float phase,float idleTime,float moving,float running){

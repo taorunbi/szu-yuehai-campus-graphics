@@ -115,7 +115,7 @@ bool CameraObstacles::volumeIntersects(const Tree&t,int index,const std::array<C
   for(const auto&p:planes){int out=0;for(int k=0;k<count;++k){const Vec3 v=a[k],w=a[(k+1)%count];const float dv=dot(p.normal,v)+p.offset,dw=dot(p.normal,w)+p.offset;
     const bool inside=dv>=-1e-5f,next=dw>=-1e-5f;
     if(inside)b[out++]=v;
-    if(inside!=next)b[out++]=v+(w-v)*(dv/(dv-dw));}
+    if(inside!=next)b[out++]=v+(w-v)*std::clamp(dv/(dv-dw),0.f,1.f);}
    count=out;if(!count)break;a=b;
   }
   if(count){lastHit=tri;return true;}
@@ -148,11 +148,13 @@ bool CameraObstacles::safe(const Camera&c,Vec3 root,float aspect)const{
  const Vec3 f=normalize(c.at-c.eye),right=normalize(cross(f,{0,1,0})),up=cross(right,f);
  if(length(c.at-c.eye)<.75f||occupied(c.eye)||occupied(root+Vec3{0,.85f,0})||blocked(c.eye,c.eye,.20f))return false;
  const float slope=std::tan(c.fov*.5f),near=c.nearPlane()+.08f;
+ std::array<Vec3,9> samples{};int n=0;
  for(float y:{.13f,.85f,1.68f})for(float side:{-.34f,0.f,.34f}){
   const Vec3 p=root+Vec3{0,y,0}+right*side,d=p-c.eye;const float z=dot(d,f);
   if(z<near||std::abs(dot(d,right))>z*slope*aspect*.88f||std::abs(dot(d,up))>z*slope*.90f)return false;
-  if(blocked(c.eye,p,.018f))return false;
+  samples[n++]=p;
  }
+ for(int i=0;i<n;++i)if(blocked(c.eye,samples[i],.018f))return false;
  return !silhouetteBlocked(c.eye,root,right);
 }
 bool CameraObstacles::occupied(Vec3 p)const{

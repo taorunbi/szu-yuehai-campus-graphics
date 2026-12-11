@@ -66,11 +66,15 @@ public:
 private:
     struct Rect { float x,y,w,h; };
     struct Color { float r,g,b,a; };
-    struct Glyph { GLuint texture; int w,h; };
+    struct Glyph { GLuint texture; int w,h; unsigned long long lastUsed=0; };
     struct Button { Rect bounds; Command command; };
     Program program;
     GLuint vao{}, vbo{}, atlas{};
     std::map<std::pair<int,std::wstring>,Glyph> labels;
+    unsigned long long frameCounter=0;
+    double debugSnapshotTime=-1.0;
+    int debugFps=60;
+    float debugFrameMs=16.6f;
     std::vector<Button> buttons;
     Rect mapRect{};
 

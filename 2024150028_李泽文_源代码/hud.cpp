@@ -7,6 +7,7 @@
 // ============================================================================
 #include "hud.hpp"
 
+#include <chrono>
 #include <cwchar>
 #include <numeric>
 #include <stdexcept>
@@ -42,7 +43,12 @@ void Hud::clearLabels() {
 const Hud::Glyph& Hud::raster(const std::wstring& value,int size,bool title) {
     // 使用 GDI 把中文绘制为灰度覆盖率，并在同一个 OpenGL 窗口内混合显示。
     const auto key=std::make_pair(title ? -size : size,value);
-    if(auto found=labels.find(key);found!=labels.end()) return found->second;
+    if(auto found=labels.find(key);found!=labels.end()) { found->second.lastUsed=frameCounter; return found->second; }
+    while(labels.size()>=512) {
+        auto oldest=std::min_element(labels.begin(),labels.end(),[](const auto& a,const auto& b){ return a.second.lastUsed<b.second.lastUsed; });
+        glDeleteTextures(1,&oldest->second.texture);
+        labels.erase(oldest);
+    }
     HDC dc=CreateCompatibleDC(nullptr);
     if (!dc) throw std::runtime_error("Cannot allocate UI draw context.");
     HFONT font=CreateFontW(-size,0,0,0,title ? FW_SEMIBOLD : FW_NORMAL,FALSE,FALSE,FALSE,
@@ -91,7 +97,7 @@ const Hud::Glyph& Hud::raster(const std::wstring& value,int size,bool title) {
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,ClampToEdge);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,ClampToEdge);
-    return labels.emplace(key,Glyph{id,w,h}).first->second;
+    return labels.emplace(key,Glyph{id,w,h,frameCounter}).first->second;
 }
 
 void Hud::quad(Rect r,Color c,float radius,GLuint texture,int mode) {
@@ -121,7 +127,7 @@ Command Hud::hit(int x,int y) const {
 }
 
 void Hud::render(int w,int h,const HudState& state) {
-    if (labels.size()>500) clearLabels();
+    ++frameCounter;
     clearHitTargets();
     const float s=std::clamp(std::min(w/1390.f,h/865.f),.49f,1.46f);
     const float margin=24*s;
@@ -268,9 +274,15 @@ void Hud::render(int w,int h,const HudState& state) {
                                  (state.focus==Action::Walk ? 171.f : 106.f))*s;
         block({margin,topY,392*s,252*s},rgba(0x231a21,.92f),9*s);
         text(margin+13*s,topY+9*s,L"F3 图形学实时渲染信息与对比面板",int(14.5f*s),bright,true);
+        const double nowSec=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if(debugSnapshotTime<0 || nowSec-debugSnapshotTime>=0.25) {
+            debugSnapshotTime=nowSec;
+            debugFps=int(std::round(state.fps));
+            debugFrameMs=state.frameMs;
+        }
         wchar_t fpsLine[96];
         std::swprintf(fpsLine,96,L"帧率: %d FPS (%.1f ms)  ·  MSAA %dx",
-                      int(std::round(state.fps)),state.frameMs,st.samples);
+                      debugFps,debugFrameMs,st.samples);
         const std::wstring shadowLine=cfg.shadows
             ? L"阴影图: "+std::to_wstring(st.shadowSize)+L"² (绘 "+std::to_wstring(st.shadowDrawn)+L" / 剔 "+std::to_wstring(st.shadowCulled)+L")"
             : L"阴影图: 已关闭（点击下方按钮实时恢复）";

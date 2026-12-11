@@ -27,7 +27,7 @@ public:
 
 private:
     GLuint handle{};
-    mutable std::unordered_map<std::string_view,GLint> uniforms;
+    mutable std::unordered_map<std::string,GLint> uniforms;
 };
 
 struct RenderStats {
@@ -51,22 +51,13 @@ public:
     void render(const Scene& scene,const Camera& camera,int w,int h,float time,float evening,
                 bool openBridge,const RenderConfig& config={});
     const RenderStats& stats() const { return frameStats; }
-    bool labelOccluded(const Camera& camera,Vec3 anchor) const;
 
 private:
     struct GpuShape { GLuint array{}, buffer{}; GLsizei count{}; Bounds bounds{}; };
     struct BoundedItem { const DrawItem* item; Bounds world; };
-    struct LabelOccluder {
-        Bounds local,world;
-        Mat4 inverse;
-        int layer,material;
-    };
     std::vector<GpuShape> meshes;
     std::vector<GLuint> images;
     std::vector<BoundedItem> frameItems;
-    std::vector<LabelOccluder> labelOccluders;
-    std::vector<const LabelOccluder*> activeOccluders;
-    std::vector<bool> activeLayers;
     Program sceneProgram, depthProgram, skyProgram;
     GLuint depthFbo{}, depthTexture{}, mirrorFbo{}, mirrorTexture{}, mirrorDepth{}, emptyArray{};
     GLuint screenFbo{}, screenColor{}, screenDepth{};
@@ -77,8 +68,7 @@ private:
     RenderStats frameStats;
     std::vector<const DrawItem*> glassSections;
 
-    void cacheLabelOccluders(const Scene& scene);
-    void prepareVisibility(const Scene& scene,const ViewFrustum& frustum,bool openBridge);
+    void prepareVisibility(const Scene& scene);
     void resizeShadow(int side);
     void resizeMirror(int width,int height);
     void resizeScreen(int w,int h,int samples);

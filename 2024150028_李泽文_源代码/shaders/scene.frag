@@ -4,7 +4,6 @@
 in vec3 vWorld;
 in vec3 vNormal;
 in vec2 vUv;
-in vec4 vLight;
 
 uniform sampler2D uAlbedo;
 uniform sampler2D uShadow;
@@ -158,11 +157,13 @@ vec3 materialNormal(vec3 n, float distanceToEye) {
 }
 
 // 展廊展项灯、图书馆门厅灯与全校蓝调路灯照明。
-vec3 smallLights() {
+vec3 smallLights(vec3 n) {
     vec3 gap = uGalleryPosition - vWorld;
-    vec3 gallery = vec3(1.05, 0.64, 0.28) * uGallery * exp(-0.14 * dot(gap, gap)) * max(0.16, clamp(gap.y + 0.35, 0.0, 1.0));
+    float galFace = max(dot(n, normalize(gap)), 0.0);
+    vec3 gallery = vec3(1.05, 0.64, 0.28) * uGallery * exp(-0.14 * dot(gap, gap)) * max(0.16, clamp(gap.y + 0.35, 0.0, 1.0)) * (0.15 + 0.85 * galFace);
     vec3 lobbyDelta = uLobbyLightPosition - vWorld;
-    vec3 lobby = vec3(1.0, 0.87, 0.66) * 0.72 * exp(-0.085 * dot(lobbyDelta, lobbyDelta)) * clamp(lobbyDelta.y, 0.12, 1.0);
+    float lobFace = max(dot(n, normalize(lobbyDelta)), 0.0);
+    vec3 lobby = vec3(1.0, 0.87, 0.66) * 0.72 * exp(-0.085 * dot(lobbyDelta, lobbyDelta)) * clamp(lobbyDelta.y, 0.12, 1.0) * (0.15 + 0.85 * lobFace);
     if (uEvening < 0.001) return gallery + lobby;
 
     // 覆盖天人广场、图书馆、档案馆、文山湖、白石路、召南桥、致艺楼、桑田广场、致理楼与南区宿舍的 14 组暖光路灯。
@@ -186,7 +187,8 @@ vec3 smallLights() {
     for (int i = 0; i < 14; ++i) {
         vec3 d = lamps[i] - vWorld;
         float dist2 = dot(d, d);
-        light += 0.88 * exp(-0.048 * dist2) * clamp(d.y * 0.45 + 0.35, 0.10, 1.0);
+        float facing = max(dot(n, d * inversesqrt(max(dist2, 1e-4))), 0.0);
+        light += 0.88 * exp(-0.048 * dist2) * clamp(d.y * 0.45 + 0.35, 0.10, 1.0) * (0.12 + 0.88 * facing);
     }
     return gallery + lobby + vec3(1.00, 0.67, 0.34) * light * uEvening;
 }
@@ -311,7 +313,8 @@ void main() {
         vec3 glassLin = mix(glassTint, envRefl * 1.15, clamp(fresnel * 0.78, 0.0, 0.9))
                       + direct * spec * ndl * visibility * 0.35;
         vec3 glassOut = pow(acesToneMap(glassLin), vec3(1.0 / 2.2));
-        color = vec4(glassOut, clamp(uMaterial.w + fresnel * 0.44, 0.0, 0.95));
+        float aerialGlass = smoothstep(235.0, 580.0, distanceToEye);
+        color = vec4(mix(glassOut, fogColorSrgb, aerialGlass), clamp(uMaterial.w + fresnel * 0.44, 0.0, 0.95));
         return;
     }
 
@@ -362,7 +365,7 @@ void main() {
         }
     }
 
-    vec3 localLights = base * smallLights();
+    vec3 localLights = base * smallLights(n);
     vec3 emissive = base * uMaterial.z * (0.55 + 0.95 * uEvening) + windowEmit;
 
     vec3 linear = ambientDiff + sunContrib + envSpec + localLights + emissive;

@@ -98,5 +98,48 @@
     },
     "footage": "截图/电影运镜_20261211",
     "review": "fresh whole-change review and follow-up fixes verified"
+  },
+  "p1_p2_patch": {
+    "file": "docs/patches/szu_yuehai_p1_p2_fixes.patch",
+    "sha256": "953145781d4c2fab2e25fd789bfc5648061bd52a0c8daddc27301ba0b754c080",
+    "reviewed_files_match": 12,
+    "msvc_release": true,
+    "python_tests": 8,
+    "cpp_checks": [
+      "camera_obstacles",
+      "cinematic_camera",
+      "character",
+      "locomotion",
+      "campus_camera",
+      "scene_character",
+      "locomotion_state",
+      "frame_timing"
+    ],
+    "builtin_route_failures": 0,
+    "screenshots": "截图/补丁更新_20261211",
+    "profile": {
+      "0": {
+        "frames": 292,
+        "fps": 60.188676246738865,
+        "p95_ms": 24.77675,
+        "p99_ms": 25.22803099999999,
+        "max_ms": 37.7162
+      },
+      "1": {
+        "frames": 490,
+        "fps": 61.057494116456255,
+        "p95_ms": 17.844199999999997,
+        "p99_ms": 24.950406,
+        "max_ms": 25.9738
+      },
+      "2": {
+        "frames": 301,
+        "fps": 60.21113665183512,
+        "p95_ms": 18.2832,
+        "p99_ms": 24.6066,
+        "max_ms": 25.3382
+      }
+    },
+    "exe_sha256": "3eba5c8c82d22f764d19da769e400fd3535f7fa22169b376d38081fd407c1fca"
   }
 }

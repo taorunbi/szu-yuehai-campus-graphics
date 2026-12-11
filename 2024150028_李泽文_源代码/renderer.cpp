@@ -103,6 +103,7 @@ struct QualityProfile { int reflectionPercent, shadowPercent, minimumShadow, max
 constexpr QualityProfile highQuality{75,185,1536,3072,4};
 
 Bounds meshBounds(const Vertices& vertices) {
+    if (vertices.empty()) return {};
     Vec3 low=vertices.front().p, high=low;
     for (const Vertex& vertex:vertices) {
         const Vec3 p=vertex.p;
@@ -133,6 +134,8 @@ Program::~Program() {
     if (handle) gl.DeleteProgram(handle);
 }
 void Program::load(const std::filesystem::path& dir,const char* stem) {
+    if (handle) { gl.DeleteProgram(handle); handle=0; }
+    uniforms.clear();
     const GLuint vert=compile(VertexShader,dir/(std::string(stem)+".vert"));
     GLuint frag=0;
     try { frag=compile(FragmentShader,dir/(std::string(stem)+".frag")); }
@@ -154,9 +157,10 @@ void Program::load(const std::filesystem::path& dir,const char* stem) {
     }
 }
 GLint Program::location(const char* name) const {
-    auto found=uniforms.find(name);
+    const std::string key(name);
+    auto found=uniforms.find(key);
     if (found!=uniforms.end()) return found->second;
-    return uniforms.emplace(name,gl.GetUniformLocation(handle,name)).first->second;
+    return uniforms.emplace(key,gl.GetUniformLocation(handle,name)).first->second;
 }
 
 Renderer::~Renderer() {
@@ -200,7 +204,6 @@ void Renderer::init(const std::filesystem::path& root,const Scene& scene) {
         shape.count=GLsizei(vertices.size());
         shape.bounds=meshBounds(vertices);
     }
-    cacheLabelOccluders(scene);
     gl.GenVertexArrays(1,&emptyArray);
     for (const auto& filename:scene.textures)
         images.push_back(texture(filename.empty() ? std::filesystem::path{} : root/"assets"/filename));
@@ -291,67 +294,14 @@ void Renderer::resizeScreen(int w,int h,int samples) {
     gl.BindFramebuffer(Framebuffer,0);
 }
 
-void Renderer::cacheLabelOccluders(const Scene& scene) {
-    std::vector<Mat4> transforms(scene.nodes.size());
-    activeLayers.resize(1,true);
-    for (size_t i=0;i<scene.nodes.size();++i) {
-        const Node& node=scene.nodes[i];
-        const Mat4 world=node.parent<0 ? node.local : transforms[node.parent]*node.local;
-        transforms[i]=world;
-        if (node.layer>=int(activeLayers.size())) activeLayers.resize(node.layer+1);
-        if (node.moving || node.geometry!=Cube || scene.materials[node.material].surface!=Matte) continue;
-
-        const Vec3 x{world.m[0],world.m[1],world.m[2]}, y{world.m[4],world.m[5],world.m[6]};
-        const Vec3 z{world.m[8],world.m[9],world.m[10]};
-        const Vec3 scale{length(x),length(y),length(z)};
-        Bounds local=meshes[node.geometry].bounds;
-        // 只用有足够厚度的原始墙体或楼体作为遮挡体，室内薄片和合批不参与。
-        if (scale.x*local.half.x<.65f || scale.y*local.half.y<.50f || scale.z*local.half.z<.65f)
-            continue;
-        Mat4 inverse;
-        if (!inverseAffine(world,inverse)) continue;
-        local.half=local.half-Vec3{.08f/scale.x,.08f/scale.y,.08f/scale.z};
-        labelOccluders.push_back({local,transformBounds(local,world),inverse,node.layer,node.material});
-    }
-}
-
-void Renderer::prepareVisibility(const Scene& scene,const ViewFrustum& frustum,bool openBridge) {
+void Renderer::prepareVisibility(const Scene& scene) {
     frameItems.clear();
     frameItems.reserve(scene.drawItems.size());
-    std::fill(activeLayers.begin(),activeLayers.end(),false);
     for (const DrawItem& item:scene.drawItems) {
         const GpuShape& shape=meshes[item.geometry];
         if (shape.count==0) continue;
         frameItems.push_back({&item,transformBounds(shape.bounds,item.world)});
-        activeLayers[item.layer]=true;
     }
-
-    activeOccluders.clear();
-    const bool gymSection=scene.exhibitActive(Exhibit::GymSection);
-    for (const LabelOccluder& box:labelOccluders) {
-        if (activeLayers[box.layer] && !(openBridge && box.material==BridgeRoof) &&
-            !(gymSection && box.material==GymRoof) && frustum.intersects(box.world))
-            activeOccluders.push_back(&box);
-    }
-}
-
-bool Renderer::labelOccluded(const Camera& camera,Vec3 anchor) const {
-    const Vec3 ray=anchor-camera.eye;
-    const float distance=length(ray);
-    if (distance<2.f) return false;
-    // 缩短射线末端，标签仍可标注其所在的同一栋楼。
-    const float endpointMargin=std::clamp(distance*.025f,.55f,2.2f);
-    const Vec3 end=anchor-ray*(endpointMargin/distance);
-    for (const LabelOccluder* box:activeOccluders) {
-        const Vec3 gap=anchor-box->world.center;
-        if (std::abs(gap.x)<=box->world.half.x && std::abs(gap.z)<=box->world.half.z &&
-            gap.y>=-box->world.half.y) continue;
-        if (!intersectsSegment(box->world,camera.eye,end)) continue;
-        const Vec3 eye=transformPoint(box->inverse,camera.eye);
-        if (!box->local.contains(eye) &&
-            intersectsSegment(box->local,eye,transformPoint(box->inverse,end))) return true;
-    }
-    return false;
 }
 
 void Renderer::drawGeometry(int geometry) {
@@ -421,7 +371,8 @@ void Renderer::draw(const DrawItem& item,const Material& material,bool windEnabl
     sceneProgram.set("uTiling",material.repeat);
     sceneProgram.set("uSurface",int(material.surface));
     sceneProgram.set("uToon",material.toon?1:0);
-    if(material.toon)glDisable(GL_CULL_FACE);
+    const GLboolean cullEnabled=glIsEnabled(GL_CULL_FACE);
+    if(material.toon && cullEnabled)glDisable(GL_CULL_FACE);
     float detail=0.f;
     switch (item.material) {
         case Stone: case Paving: case RoofStone: case BaseStone: case MountainRock: detail=.092f; break;
@@ -448,7 +399,7 @@ void Renderer::draw(const DrawItem& item,const Material& material,bool windEnabl
     sceneProgram.set("uWindowGlow",windowGlow);
     glBindTexture(GL_TEXTURE_2D,images[material.texture]);
     drawGeometry(item.geometry);
-    if(material.toon)glEnable(GL_CULL_FACE);
+    if(material.toon && cullEnabled)glEnable(GL_CULL_FACE);
 }
 
 // 先绘不透明场景，再在远平面补天空：早深度测试跳过被场景遮住的昂贵云层着色。
@@ -559,7 +510,7 @@ void Renderer::render(const Scene& scene,const Camera& camera,int w,int h,float 
     const Mat4 light=shadowProjection(camera,sun,shadowSide);
     const float aspect=float(w)/h;
     const ViewFrustum visible(perspective(camera.fov,aspect,camera.nearPlane(),Camera::farPlane)*camera.view());
-    prepareVisibility(scene,visible,openBridge);
+    prepareVisibility(scene);
     if (config.shadows) depthPass(light,openBridge);
     const bool waterVisible=config.reflection && std::any_of(frameItems.begin(),frameItems.end(),[&](const BoundedItem& data) {
         return scene.materials[data.item->material].surface==Water && visible.intersects(data.world);
