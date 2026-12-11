@@ -827,6 +827,14 @@ private:
             if(orbit.view!=Action::Walk)chooseView(Action::Walk);
             if(cinema.directing())autoWalk=false;
             cinema.angle();break;
+        case Action::RestartWalk:
+            if(orbit.view!=Action::Walk)chooseView(Action::Walk);
+            scene.restartWalk();
+            autoWalk=false;
+            cinema.enter();
+            orbit.update(0,scene.guideFacing(),underBridgeCanopy(),true);
+            notice=L"已回到当前路线起点";noticeTime=1.8f;
+            break;
         case Action::ToggleDebug: showDebug=!showDebug; break;
         case Action::TogglePbr:
             renderConfig.usePbr=!renderConfig.usePbr;
@@ -863,6 +871,9 @@ private:
         case '2': activate({Action::North}); break;
         case '3': activate({Action::South}); break;
         case '4': activate({Action::Walk}); break;
+        case '0': case VK_HOME: case VK_BACK:
+            if(!mapOpen&&!help&&orbit.view==Action::Walk)activate({Action::RestartWalk});
+            break;
         case 'C': if(!mapOpen&&!help)activate({Action::Cinema});break;
         case 'K': if(!mapOpen&&!help)activate({Action::CameraAngle});break;
         case 'M': activate({Action::Map}); break;

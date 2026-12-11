@@ -3,6 +3,94 @@
 
 namespace campus {
 namespace {
+struct ShuttleLoopData {
+    std::vector<Vec3> fwd, rev;
+    float lenFwd=1.f, lenRev=1.f, revBaseFrac=0.f;
+};
+const ShuttleLoopData& shuttleLoops() {
+    static const ShuttleLoopData data=[&] {
+        ShuttleLoopData out;
+        using namespace plan;
+        const Vec3 turnApex=at({1242,430},.052f)+normalize(at({1236,420})-at({1295,535}))*1.65f;
+        const auto appendLigongTurnaround=[](std::vector<Vec3>& pts) {
+            const Vec3 tc=at({1242,430},.052f);
+            const Vec3 upDir=normalize(at({1236,420})-at({1295,535}));
+            const Vec3 rightDir{-upDir.z,0.f,upDir.x};
+            constexpr float R=1.65f;
+            pts.push_back(at(ligongRoad[5],.052f));
+            pts.push_back(at(ligongRoad[4],.052f));
+            pts.push_back(at(ligongRoad[3],.052f));
+            pts.push_back(at(ligongRoad[2],.052f));
+            pts.push_back(tc-upDir*3.6f);
+            pts.push_back(tc-upDir*1.8f+rightDir*(R*.68f));
+            constexpr int arcSteps=8;
+            for(int k=0;k<=arcSteps;++k) {
+                const float ang=pi*float(k)/float(arcSteps);
+                pts.push_back(tc+rightDir*(R*std::cos(ang))+upDir*(R*std::sin(ang)));
+            }
+            pts.push_back(tc-upDir*1.8f-rightDir*(R*.68f));
+            pts.push_back(tc-upDir*3.6f);
+            pts.push_back(at(ligongRoad[2],.052f));
+            pts.push_back(at(ligongRoad[3],.052f));
+            pts.push_back(at(ligongRoad[4],.052f));
+            pts.push_back(at(ligongRoad[5],.052f));
+        };
+        for (Vec2 pt : lideRoad) out.fwd.push_back(at(pt,.052f));
+        appendLigongTurnaround(out.fwd);
+        for (std::size_t i=6;i<ligongRoad.size();++i) out.fwd.push_back(at(ligongRoad[i],.052f));
+        for (std::size_t i=1;i<liyanEast.size();++i) out.fwd.push_back(at(liyanEast[i],.052f));
+        for (int i=7;i>=0;--i) out.fwd.push_back(at(liyanRoad[i],.052f));
+
+        for (int i=0;i<=7;++i) out.rev.push_back(at(liyanRoad[i],.052f));
+        for (int i=int(liyanEast.size())-2;i>=0;--i) out.rev.push_back(at(liyanEast[i],.052f));
+        for (int i=int(ligongRoad.size())-2;i>=6;--i) out.rev.push_back(at(ligongRoad[i],.052f));
+        appendLigongTurnaround(out.rev);
+        for (int i=int(lideRoad.size())-1;i>=0;--i) out.rev.push_back(at(lideRoad[i],.052f));
+
+        const auto computeLen=[](const std::vector<Vec3>& loop) {
+            float total=0;
+            for (std::size_t i=0;i<loop.size();++i) total+=length(loop[(i+1)%loop.size()]-loop[i]);
+            return std::max(1.f,total);
+        };
+        const auto arcToPoint=[](const std::vector<Vec3>& loop,Vec3 target) {
+            float acc=0, bestDist=1e9f, bestArc=0;
+            for (std::size_t i=0;i<loop.size();++i) {
+                const float d=length(loop[i]-target);
+                if(d<bestDist) { bestDist=d; bestArc=acc; }
+                acc+=length(loop[(i+1)%loop.size()]-loop[i]);
+            }
+            return bestArc;
+        };
+        out.lenFwd=computeLen(out.fwd);
+        out.lenRev=computeLen(out.rev);
+        const float fFwd=arcToPoint(out.fwd,turnApex)/out.lenFwd;
+        const float fRev=arcToPoint(out.rev,turnApex)/out.lenRev;
+        float diff=std::fmod(fRev-fFwd-(1.f/6.f),1.f);
+        if(diff<0.f) diff+=1.f;
+        out.revBaseFrac=diff;
+        return out;
+    }();
+    return data;
+}
+void sampleShuttlePose(const std::vector<Vec3>& loop,float loopLen,float arc,Vec3& pos,Vec3& dir) {
+    float s=std::fmod(arc,loopLen);
+    if(s<0.f) s+=loopLen;
+    pos=loop.front(); dir={0,0,1};
+    for (std::size_t i=0;i<loop.size();++i) {
+        const Vec3 a=loop[i], nextPt=loop[(i+1)%loop.size()];
+        const float seg=length(nextPt-a);
+        if (s<=seg || i+1==loop.size()) {
+            const float u=seg>.001f ? std::clamp(s/seg,0.f,1.f) : 0.f;
+            pos=a+(nextPt-a)*u;
+            dir=seg>.001f ? (nextPt-a)/seg : Vec3{0,0,1};
+            return;
+        }
+        s-=seg;
+    }
+}
+} // namespace
+
+namespace {
 constexpr Vec3 hoopCenter{-2.41f,2.21f,-4.62f};
 constexpr Vec3 shotStart{-2.41f,1.24f,-.58f};
 constexpr float arcDuration=1.49f;
@@ -204,10 +292,56 @@ void Scene::updateExhibits(float dt) {
     }
     if(ballTime>=0) ballTime=std::min(ballTime+dt,kickDuration);
     if(shotTime>=0) shotTime=std::min(shotTime+dt,shotDuration);
-    // 荔园小巴沿北区环校路匀速行驶，车轮旋转角由弧长除以轮半径（0.22）计算。
+    // 荔园小巴沿北区环校路行驶，遇到斑马线或道路上的行人时主动礼让停车，防止撞击或阻挡机位。
+    const auto& loops=shuttleLoops();
+    if(!shuttlesReady) {
+        for(int b=0;b<int(shuttles.size());++b) {
+            const bool isRev=(b>=3);
+            const float safeLoop=isRev ? loops.lenRev : loops.lenFwd;
+            const float frac=std::fmod((isRev ? loops.revBaseFrac : 0.f)+float(b%3)/3.f,1.f);
+            shuttleArcs[b]=frac*safeLoop;
+            shuttleSpins[b]=0.f;
+        }
+        shuttlesReady=true;
+    }
     constexpr float shuttleSpeed=5.6f;
     shuttleDistance+=shuttleSpeed*dt;
     shuttleWheelSpin=std::remainder(shuttleWheelSpin+shuttleSpeed*dt/.22f,2*pi);
+    const Vec3 ped=guidePosition();
+    for(int b=0;b<int(shuttles.size());++b) {
+        const bool isRev=(b>=3);
+        const auto& loop=isRev ? loops.rev : loops.fwd;
+        const float safeLoop=isRev ? loops.lenRev : loops.lenFwd;
+        Vec3 busPos, busDir;
+        sampleShuttlePose(loop,safeLoop,shuttleArcs[b],busPos,busDir);
+        const Vec3 rightLane{-busDir.z*.55f,0.f,busDir.x*.55f};
+        const Vec3 center=busPos+rightLane;
+        const Vec3 toPed{ped.x-center.x,0.f,ped.z-center.z};
+        const float fwdDist=toPed.x*busDir.x+toPed.z*busDir.z;
+        const float latDist=std::abs(toPed.x*(-busDir.z)+toPed.z*busDir.x);
+        const float vertDist=std::abs(ped.y-busPos.y);
+        // 若角色复位/起点恰好与车辆重叠，立即将车辆平滑退回斑马线安全距离外。
+        if(vertDist<1.5f && latDist<2.4f && std::abs(fwdDist)<3.2f) {
+            shuttleArcs[b]=std::fmod(shuttleArcs[b]-6.5f+safeLoop,safeLoop);
+            continue;
+        }
+        bool yield=(vertDist<1.5f && latDist<2.8f && fwdDist>-1.5f && fwdDist<7.2f);
+        // 同向车距保护，避免前车礼让时后车追尾。
+        if(!yield) {
+            const int base=isRev ? 3 : 0;
+            for(int k=0;k<3;++k) {
+                const int other=base+k;
+                if(other==b) continue;
+                float gap=std::fmod(shuttleArcs[other]-shuttleArcs[b]+safeLoop,safeLoop);
+                if(gap>.1f && gap<5.5f) { yield=true; break; }
+            }
+        }
+        if(!yield && dt>0.f) {
+            const float step=shuttleSpeed*dt;
+            shuttleArcs[b]=std::fmod(shuttleArcs[b]+step,safeLoop);
+            shuttleSpins[b]=std::remainder(shuttleSpins[b]+step/.22f,2*pi);
+        }
+    }
 }
 
 void Scene::composeExhibits() {
@@ -242,111 +376,31 @@ void Scene::composeExhibits() {
     lamp.tint=Vec3{.22f,.32f,.37f}*(1-galleryLevel)+Vec3{1.f,.74f,.38f}*galleryLevel;
     lamp.emission=3.f*galleryLevel;
 
-    // 荔园小巴闭环校道：全部 6 辆小巴（3 辆顺时针主环 + 3 辆逆时针主环）均沿立功路向北驶至立功门内侧回转广场（{1242,430}），
-    // 统一按右侧通行规范逆时针平滑绕环岛 180° 掉头折返；按方向分组严格 1/3 环长等距，并精确错峰半个发车间隔进出立功门环岛。
-    const Vec3 turnApex=plan::at({1242,430},.052f)+normalize(plan::at({1236,420})-plan::at({1295,535}))*1.65f;
-    const auto appendLigongTurnaround=[](std::vector<Vec3>& pts) {
-        using namespace plan;
-        const Vec3 tc=at({1242,430},.052f);
-        const Vec3 upDir=normalize(at({1236,420})-at({1295,535}));
-        const Vec3 rightDir{-upDir.z,0.f,upDir.x};
-        constexpr float R=1.65f;
-        // 向北上立功路至立功门回转广场
-        pts.push_back(at(ligongRoad[5],.052f));
-        pts.push_back(at(ligongRoad[4],.052f));
-        pts.push_back(at(ligongRoad[3],.052f));
-        pts.push_back(at(ligongRoad[2],.052f));
-        pts.push_back(tc-upDir*3.6f);
-        pts.push_back(tc-upDir*1.8f+rightDir*(R*.68f));
-        // 逆时针 180° 平滑圆弧掉头（右侧车道偏置 +0.55 → 实际绕岛半径 2.20，平稳贴合广场且零碰花坛）
-        constexpr int arcSteps=8;
-        for(int k=0;k<=arcSteps;++k) {
-            const float ang=pi*float(k)/float(arcSteps);
-            pts.push_back(tc+rightDir*(R*std::cos(ang))+upDir*(R*std::sin(ang)));
+    const auto& loops=shuttleLoops();
+    if(!shuttlesReady) {
+        for(int b=0;b<int(shuttles.size());++b) {
+            const bool isRev=(b>=3);
+            const float safeLoop=isRev ? loops.lenRev : loops.lenFwd;
+            const float frac=std::fmod((isRev ? loops.revBaseFrac : 0.f)+float(b%3)/3.f,1.f);
+            shuttleArcs[b]=frac*safeLoop;
+            shuttleSpins[b]=0.f;
         }
-        pts.push_back(tc-upDir*1.8f-rightDir*(R*.68f));
-        pts.push_back(tc-upDir*3.6f);
-        // 沿立功路西侧车道向南折返至元平/立德路交汇处
-        pts.push_back(at(ligongRoad[2],.052f));
-        pts.push_back(at(ligongRoad[3],.052f));
-        pts.push_back(at(ligongRoad[4],.052f));
-        pts.push_back(at(ligongRoad[5],.052f));
-    };
-    static const std::vector<Vec3> shuttleLoopFwd=[&] {
-        using namespace plan;
-        std::vector<Vec3> pts;
-        for (Vec2 p : lideRoad) pts.push_back(at(p,.052f));
-        appendLigongTurnaround(pts);
-        for (std::size_t i=6;i<ligongRoad.size();++i) pts.push_back(at(ligongRoad[i],.052f));
-        for (std::size_t i=1;i<liyanEast.size();++i) pts.push_back(at(liyanEast[i],.052f));
-        for (int i=7;i>=0;--i) pts.push_back(at(liyanRoad[i],.052f));
-        return pts;
-    }();
-    static const std::vector<Vec3> shuttleLoopRev=[&] {
-        using namespace plan;
-        std::vector<Vec3> pts;
-        for (int i=0;i<=7;++i) pts.push_back(at(liyanRoad[i],.052f));
-        for (int i=int(liyanEast.size())-2;i>=0;--i) pts.push_back(at(liyanEast[i],.052f));
-        for (int i=int(ligongRoad.size())-2;i>=6;--i) pts.push_back(at(ligongRoad[i],.052f));
-        appendLigongTurnaround(pts);
-        for (int i=int(lideRoad.size())-1;i>=0;--i) pts.push_back(at(lideRoad[i],.052f));
-        return pts;
-    }();
-    const auto computeLen=[](const std::vector<Vec3>& loop) {
-        float total=0;
-        for (std::size_t i=0;i<loop.size();++i)
-            total+=length(loop[(i+1)%loop.size()]-loop[i]);
-        return std::max(1.f,total);
-    };
-    const auto arcToPoint=[](const std::vector<Vec3>& loop,Vec3 target) {
-        float acc=0, bestDist=1e9f, bestArc=0;
-        for (std::size_t i=0;i<loop.size();++i) {
-            const float d=length(loop[i]-target);
-            if(d<bestDist) { bestDist=d; bestArc=acc; }
-            acc+=length(loop[(i+1)%loop.size()]-loop[i]);
-        }
-        return bestArc;
-    };
-    static const float loopLenFwd=computeLen(shuttleLoopFwd);
-    static const float loopLenRev=computeLen(shuttleLoopRev);
-    // 精确计算双向到达立功门折返顶点的归一化相位差，使逆时针组严格比顺时针组错开 1/6 环长（半个发车间隔），
-    // 确保顺/逆向小巴在立功门环岛及全线交替错峰运行、永不漂移、永不扎堆。
-    static const float revBaseFrac=[&] {
-        const float fFwd=arcToPoint(shuttleLoopFwd,turnApex)/loopLenFwd;
-        const float fRev=arcToPoint(shuttleLoopRev,turnApex)/loopLenRev;
-        float diff=std::fmod(fRev-fFwd-(1.f/6.f),1.f);
-        if(diff<0.f) diff+=1.f;
-        return diff;
-    }();
+        shuttlesReady=true;
+    }
     const std::array<Vec3,4> wheelPos{{
         {-.56f,.22f,.82f},{.56f,.22f,.82f},{-.56f,.22f,-.82f},{.56f,.22f,-.82f}
     }};
-    const float lap=shuttleDistance/loopLenFwd;
-    // 6 辆荔园小巴分两组：0..2 号顺时针等距间隔 1/3 环长，3..5 号逆时针等距间隔 1/3 环长且与顺时针错峰 1/6 环长。
     for (int b=0;b<int(shuttles.size());++b) {
         const bool isRev=(b>=3);
-        const int slot=b%3;
-        const auto& loop=isRev ? shuttleLoopRev : shuttleLoopFwd;
-        const float safeLoop=isRev ? loopLenRev : loopLenFwd;
-        const float frac=std::fmod(lap+(isRev ? revBaseFrac : 0.f)+float(slot)/3.f,1.f);
-        float s=frac*safeLoop;
-        Vec3 busPos=loop.front(), busDir{0,0,1};
-        for (std::size_t i=0;i<loop.size();++i) {
-            const Vec3 a=loop[i], nextPt=loop[(i+1)%loop.size()];
-            const float seg=length(nextPt-a);
-            if (s<=seg || i+1==loop.size()) {
-                const float u=seg>.001f ? std::clamp(s/seg,0.f,1.f) : 0.f;
-                busPos=a+(nextPt-a)*u;
-                busDir=seg>.001f ? (nextPt-a)/seg : Vec3{0,0,1};
-                break;
-            }
-            s-=seg;
-        }
+        const auto& loop=isRev ? loops.rev : loops.fwd;
+        const float safeLoop=isRev ? loops.lenRev : loops.lenFwd;
+        Vec3 busPos, busDir;
+        sampleShuttlePose(loop,safeLoop,shuttleArcs[b],busPos,busDir);
         const float busYaw=std::atan2(busDir.x,busDir.z);
         const Vec3 rightLane{-busDir.z*.55f,0.f,busDir.x*.55f};
         nodes[shuttles[b]].local=translation(busPos+rightLane)*rotationY(busYaw);
         for (int i=0;i<4;++i)
-            nodes[shuttleWheels[b][i]].local=translation(wheelPos[i])*rotationX(shuttleWheelSpin);
+            nodes[shuttleWheels[b][i]].local=translation(wheelPos[i])*rotationX(shuttleSpins[b]);
     }
 }
 

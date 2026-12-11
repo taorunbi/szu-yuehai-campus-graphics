@@ -358,6 +358,7 @@ void Scene::reset() {
     selectRoute(plan::Route::Bridge);
     spin=doorOpen=swanPhase=galleryLevel=0;
     shuttleDistance=shuttleWheelSpin=0;
+    shuttleArcs={};shuttleSpins={};shuttlesReady=false;
     barrierRaised=louverAngle=0;
     ballTime=shotTime=-1;
     doorRequested=galleryRequested=false;

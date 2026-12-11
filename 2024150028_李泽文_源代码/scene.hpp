@@ -155,6 +155,8 @@ private:
     std::array<int,6> shuttles{};
     std::array<std::array<int,4>,6> shuttleWheels{};
     float shuttleDistance=0, shuttleWheelSpin=0;
+    std::array<float,6> shuttleArcs{}, shuttleSpins{};
+    bool shuttlesReady=false;
     std::array<int,96> routeMarkers{};
     std::array<int,2> feet{}, hands{};
     std::array<int,2> doors{};

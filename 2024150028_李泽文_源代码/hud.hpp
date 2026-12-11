@@ -11,7 +11,7 @@ enum class Action {
     Map, MapFilter, SelectLandmark, EnterLandmark, Route, AutoWalk, UseExhibit,
     HandTool, MapZoom, MapReset, Satellite, SoftFloor, PlayMotion, SwimLane,
     RouteStart, RouteEnd, PlanRoute, Explore, TableHit,
-    ToggleDebug, TogglePbr, ToggleShadows, ToggleReflection, ToggleWind, ToggleWireframe, Cinema, CameraAngle
+    ToggleDebug, TogglePbr, ToggleShadows, ToggleReflection, ToggleWind, ToggleWireframe, Cinema, CameraAngle, RestartWalk
 };
 struct Command { Action action=Action::None; int index=-1; };
 

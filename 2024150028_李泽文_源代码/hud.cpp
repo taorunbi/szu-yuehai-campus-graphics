@@ -335,7 +335,7 @@ void Hud::render(int w,int h,const HudState& state) {
     }
 
     if(state.focus==Action::Walk) {
-        const Rect meter{w-margin-292*s,h-margin-166*s,292*s,166*s};
+        const Rect meter{w-margin-292*s,h-margin-212*s,292*s,212*s};
         block(meter,deep,10*s);
         text(meter.x+13*s,meter.y+8*s,L"W/S 行走 · Shift 跑步",int(15*s),white);
         text(meter.x+227*s,meter.y+7*s,std::to_wstring(int(std::round(state.progress*100)))+L"%",int(17*s),bright,true);
@@ -347,6 +347,7 @@ void Hud::render(int w,int h,const HudState& state) {
         const wchar_t* angles[]={L"侧前方",L"正面",L"侧面",L"背后"};
         const std::wstring label=state.cameraBlocked?L"取景受阻":state.cameraManual?L"K 恢复跟拍":L"K "+std::wstring(angles[state.cameraAngle%4]);
         labelButton({meter.x+147*s,meter.y+108*s,132*s,38*s},label.c_str(),Action::CameraAngle);
+        labelButton({meter.x+12*s,meter.y+154*s,267*s,38*s},L"0 / Home 回到当前路线起点",Action::RestartWalk);
     } else if(state.exhibit==Exhibit::SoftSports) {
         if(state.softFloor==2) {
             const Rect timing{w-margin-367*s,h-margin-201*s,367*s,43*s};
@@ -440,11 +441,11 @@ void Hud::render(int w,int h,const HudState& state) {
         labelButton({x+582*s,y+24*s,64*s,35*s},L"关闭",Action::Help,true);
         block({x+27*s,y+67*s,618*s,s},paleLine);
         const wchar_t* keys[]={L"左拖 / 滚轮",L"P / 右拖",L"W / A / S / D",L"M / G",L"地图左键 / 滚轮",L"点击地标 / Enter",
-                              L"1 / 2 / 3 / 4",L"J / 空格",L"F / V",L"Q / E",L"T / R",L"U / H / F12",
+                              L"1 / 2 / 3 / 4",L"J / 空格 / 0",L"F / V",L"Q / E",L"T / R",L"U / H / F12",
                               L"N / O / L",L"X / B",L"F3 / F4",L"C / K"};
         const wchar_t* meanings[]={L"三维默认平移 / 围绕光标缩放",L"切换左拖平移与环绕 / 右拖平移",L"自由漫游 / 跟随模式 W/S 行走，Shift 加速跑",
                                   L"打开校园地图 / 只看校门",L"拖动地图 / 围绕光标缩放",L"进入对应三维视点",
-                                  L"总览、天人广场、南区、步行跟随",L"切换路线 / 自动走或暂停",
+                                  L"总览、天人广场、南区、步行跟随",L"切换路线 / 自动走或暂停 / 回到起点",
                                   L"操作展项或切换剖视 / 播放或暂停演示",L"旋转天地人和的模型内环",L"切换晨光和蓝调 / 复位",
                                   L"开关三维地标标签 / 隐藏界面 / 保存 PNG",L"地图设起点 / 设终点 / 规划路线",
                                   L"新生探索 / 乒乓节拍击球",L"开关图形学渲染诊断 / 切换线框网格视图",L"电影巡游 / 切换人物角度；鼠标或W/S接管"};
