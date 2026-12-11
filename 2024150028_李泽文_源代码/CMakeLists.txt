@@ -29,3 +29,9 @@ add_custom_target(SzuYuehaiResources
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:SzuYuehai>/shaders"
     VERBATIM)
 add_dependencies(SzuYuehai SzuYuehaiResources)
+
+option(BUILD_TESTING "Build the tools regression checks" OFF)
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tools)
+endif()

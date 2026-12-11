@@ -50,6 +50,18 @@ cmake --build build --config Release
 
 构建会同步资源与着色器，无需额外的游戏引擎。
 
+## 自动构建与测试
+
+[GitHub Actions CI](https://github.com/taorunbi/szu-yuehai-campus-graphics/actions/workflows/ci.yml) 在推送和 PR 时自动运行，也支持手动触发。Windows Server 2022 上使用 MSVC x64 编译 Release，执行 `tools/` 的全部 C++ 检查和 Python 单元测试。Release 测试保留 `assert` 断言。成功后可在该次运行的 Artifacts 下载包含 EXE、assets 和 shaders 的运行版；测试报告与日志同时保留 14 天。CI 验证不包含需要交互式桌面和 OpenGL 显卡的画面效果检查。
+
+本地执行同一套检查：先运行 `python -m pip install -r "2024150028_李泽文_源代码/tools/requirements-test.txt"`，然后：
+
+```powershell
+cmake -S "2024150028_李泽文_源代码" -B build -DBUILD_TESTING=ON
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure --no-tests=error
+```
+
 ## 人物资源
 
 按所有者要求，本仓库已包含本机转换的妮露模型 `nilou.skin` 与 `local_nilou/` 纹理，源码资源和运行版均已同步，下载后默认显示妮露。原始PMX/VMD/VRM不在本次上传范围；CC0备用角色也保留。
