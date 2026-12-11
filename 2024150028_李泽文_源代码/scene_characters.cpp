@@ -162,21 +162,91 @@ void Scene::composeCharacters(){
             guideMotionState.speed=locomotion.speed;guideMotionState.phase=locomotion.phase;
         }
         if((kind==0||kind==5)&&!pose.asset->parts.empty()&&(pose.asset->parts.front().cloth&8)){
-            // Delayed root-chain bends retain the complete authored costume, without detaching parts.
+            // 头发（含后发根骨）与裙摆按朝向分区飘动：奔跑时后发/后裙向后飘扬，前裙随步态向外张开避免贴腿穿模。
             const float move=kind==0?stepping:1.f,run=kind==0?runningBlend:0.f;
+            const Vec3 hipCenter=pose.position("pelvis");
+            const float stridePulse=kind==0?std::abs(std::sin(phase)):0.f;
             for(std::size_t b=0;b<pose.asset->bones.size();++b){const auto&name=pose.asset->bones[b].name;
-                const bool cloth=name.rfind("cloth_root::",0)==0,hair=name.rfind("hair_root::",0)==0;
-                if(!cloth&&!hair)continue;
-                Vec3 pivot=pose.position(name);const float lag=clock*(cloth?5.2f:3.7f)+float(b)*.47f;
-                const float wave=std::sin(lag)*(.025f+move*(.06f+.055f*run));
-                const float trailing=move*(.04f+.10f*run);
-                pose.transformSubtree(name,around(pivot,rotationX(wave-trailing)*rotationZ(.035f*std::sin(lag*.7f)-(kind==0?turnSway*.08f:0.f))));
+                const bool cloth=name.rfind("cloth_root::",0)==0;
+                const bool sideHair=name.rfind("hair_root::",0)==0;
+                const bool backHair=(name=="右HF_0_1"||name=="左HF_0_1");
+                if(!cloth&&!sideHair&&!backHair)continue;
+                const Vec3 pivot=pose.position(name);
+                const float lag=clock*(cloth?6.4f:5.1f)+float(b)*.47f;
+                const float sway=kind==0?turnSway*.11f:0.f;
+                if(backHair){
+                    // rotationX(+r) 使下垂骨骼向 -Z（后方）飘扬。
+                    const float trail=move*(.16f+.46f*run);
+                    const float flutter=std::sin(lag)*(.035f+move*(.07f+.11f*run));
+                    const float sideSign=pivot.x>=hipCenter.x?1.f:-1.f;
+                    const float flareZ=sideSign*move*(.03f+.08f*run)+.05f*std::sin(lag*.75f)-sway;
+                    pose.transformSubtree(name,around(pivot,rotationX(trail+flutter)*rotationZ(flareZ)));
+                } else if(sideHair){
+                    const float trail=move*(.10f+.28f*run);
+                    const float flutter=std::sin(lag)*(.025f+move*(.05f+.07f*run));
+                    const float sideSign=pivot.x>=hipCenter.x?1.f:-1.f;
+                    const float flareZ=sideSign*move*(.04f+.10f*run)+.035f*std::sin(lag*.7f)-sway;
+                    pose.transformSubtree(name,around(pivot,rotationX(trail+flutter)*rotationZ(flareZ)));
+                } else {
+                    const float dx=pivot.x-hipCenter.x, dz=pivot.z-hipCenter.z;
+                    const float wave=std::sin(lag)*(.025f+move*(.065f+.095f*run));
+                    float pitchX=0.f, rollZ=0.f;
+                    if(dz<-.012f){
+                        // 后裙片与后飘带：奔跑时向后上方明显飘扬。
+                        pitchX=move*(.14f+.36f*run)+wave;
+                    } else if(dz>.025f){
+                        // 前裙片：随抬腿向前外侧张开（rotationX(-r) 向前抬起），远离大腿与小腿。
+                        pitchX=-move*(.08f+.22f*run+.09f*run*stridePulse)+wave*.65f;
+                    } else {
+                        // 侧裙片：向后微飘并向外侧张开。
+                        pitchX=move*(.08f+.22f*run)+wave*.75f;
+                    }
+                    const float sideSign=dx>=0.f?1.f:-1.f;
+                    const float sideFactor=std::clamp(std::abs(dx)/.12f,0.f,1.f);
+                    rollZ=sideSign*sideFactor*move*(.06f+.16f*run)+.04f*std::sin(lag*.7f)-sway;
+                    pose.transformSubtree(name,around(pivot,rotationX(pitchX)*rotationZ(rollZ)));
+                }
             }
+        }
+        // 为长裙角色构建实时大腿与小腿胶囊体，蒙皮后将穿透腿部胶囊的裙摆顶点平滑推出，消除奔跑小腿穿模。
+        struct LegCapsule{Vec3 a,b;float r;};
+        std::array<LegCapsule,4> legCapsules{};
+        bool hasLegCapsules=false;
+        float legHipLimit=0.f;
+        if((kind==0||kind==5)&&!pose.asset->parts.empty()&&(pose.asset->parts.front().cloth&8)){
+            const Vec3 tl=pose.position("thigh_l"),cl=pose.position("calf_l"),fl=pose.position("foot_l");
+            const Vec3 tr=pose.position("thigh_r"),cr=pose.position("calf_r"),fr=pose.position("foot_r");
+            legCapsules={{
+                {tl,cl,.088f},{cl,fl,.072f},
+                {tr,cr,.088f},{cr,fr,.072f}
+            }};
+            legHipLimit=std::max(tl.y,tr.y)+.04f;
+            hasLegCapsules=true;
         }
         // Authored guide uses sole contacts above. Other legacy actors retain their floor correction.
         float lowest=std::numeric_limits<float>::max();
         for(std::size_t i=0;i<person.meshes.size();++i){
-            auto&vertices=shapes[person.meshes[i]];pose.skinInto(i,clock,vertices);const auto&name=pose.asset->parts[i].name;
+            auto&vertices=shapes[person.meshes[i]];pose.skinInto(i,clock,vertices);const auto&partData=pose.asset->parts[i];const auto&name=partData.name;
+            if(hasLegCapsules&&(partData.cloth&1)){
+                for(auto&v:vertices){
+                    if(v.p.y>legHipLimit)continue;
+                    for(const auto&cap:legCapsules){
+                        const Vec3 ab=cap.b-cap.a;
+                        const float ab2=dot(ab,ab);
+                        if(ab2<1e-6f)continue;
+                        const float t=std::clamp(dot(v.p-cap.a,ab)/ab2,0.f,1.f);
+                        const Vec3 closest=cap.a+ab*t;
+                        Vec3 diff=v.p-closest;
+                        const float d2=dot(diff,diff);
+                        const float minR=cap.r+.008f;
+                        if(d2<minR*minR){
+                            if(d2<1e-8f) diff={0.f,0.f,-1.f};
+                            else diff=diff*(1.f/std::sqrt(d2));
+                            v.p=closest+diff*minR;
+                        }
+                    }
+                }
+            }
             if(!authoredGuide&&kind<6&&(name.find("shoes")!=std::string::npos||pose.asset->clips.empty()))for(const auto&v:vertices)lowest=std::min(lowest,v.p.y);
         }
         float flight=0;

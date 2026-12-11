@@ -16,6 +16,7 @@ public:
   corridorBlend=corridorVel=0;
   narrowBlend=narrowVel=0;
   overheadBlend=overheadVel=0;
+  yieldBlend=yieldVel=0;
   rigAz=rigAzVel=0;rigDist=3.9f;rigDistVel=0;rigPitch=radians(11);rigPitchVel=0;rigFov=radians(42);rigFovVel=0;
   avoidAz=0;avoidDistScale=1.f;avoidHold=0;
   eyeVel={};atVel={};
@@ -45,7 +46,7 @@ public:
  unsigned cuts=0;
 
  void update(float dt,Vec3 root,Vec3 heading,float aspect,const CameraObstacles&q,
-             const Camera&raw,bool paused,bool ended,bool canopy=false){
+             const Camera&raw,bool paused,bool ended,bool canopy=false,bool yieldShowcase=false){
   aspect=std::max(.3f,aspect);dt=std::max(0.f,dt);
   if(paused&&ready)return;
   if(paused)dt=0;
@@ -114,13 +115,16 @@ public:
    corridorBlend=targetCorridor;corridorVel=0;
    narrowBlend=targetNarrow;narrowVel=0;
    overheadBlend=targetOverhead;overheadVel=0;
+   yieldBlend=yieldShowcase?1.f:0.f;yieldVel=0;
   } else {
    springStep(corridorBlend,corridorVel,targetCorridor,3.2f,dt);
    springStep(narrowBlend,narrowVel,targetNarrow,3.8f,dt);
    springStep(overheadBlend,overheadVel,targetOverhead,3.6f,dt);
+   springStep(yieldBlend,yieldVel,yieldShowcase?1.f:0.f,yieldShowcase?2.8f:1.8f,dt);
    corridorBlend=std::clamp(corridorBlend,0.f,1.f);
    narrowBlend=std::clamp(narrowBlend,0.f,1.f);
    overheadBlend=std::clamp(overheadBlend,0.f,1.f);
+   yieldBlend=std::clamp(yieldBlend,0.f,1.f);
   }
 
   // 3. Shot parameters (open campus vs bridge/corridor).
@@ -135,20 +139,21 @@ public:
    else if(angleIndex==2){openOff=radians(85.f);corrOff=radians(-6.f);openDist=4.0f;corrDist=2.55f;openPitch=radians(10.f);corrPitch=radians(4.5f);openFov=radians(41.f);corrFov=radians(45.f);}
    else {openOff=radians(180.f);corrOff=radians(180.f);openDist=3.9f;corrDist=2.65f;openPitch=radians(11.f);corrPitch=radians(7.0f);openFov=radians(42.f);corrFov=radians(45.f);}
   } else {
-   const float t=std::fmod(clock,28.f);
-   if(t<4.5f){shot=0;openOff=radians(38.f);corrOff=radians(176.f);openDist=6.1f;corrDist=2.70f;openPitch=radians(15.f);corrPitch=radians(7.0f);openFov=radians(43.f);corrFov=radians(45.f);}
-   else if(t<11.f){shot=1;openOff=radians(6.f);corrOff=radians(-176.f);openDist=3.55f;corrDist=2.45f;openPitch=radians(9.5f);corrPitch=radians(4.5f);openFov=radians(38.f);corrFov=radians(46.f);}
-   else if(t<17.f){shot=2;openOff=radians(74.f);corrOff=radians(-175.f);openDist=4.05f;corrDist=2.65f;openPitch=radians(10.f);corrPitch=radians(6.5f);openFov=radians(42.f);corrFov=radians(45.f);}
-   else if(t<22.5f){shot=3;openOff=radians(-40.f);corrOff=radians(177.f);openDist=5.9f;corrDist=2.85f;openPitch=radians(15.f);corrPitch=radians(9.0f);openFov=radians(44.f);corrFov=radians(46.f);}
-   else {shot=4;openOff=radians(-22.f);corrOff=radians(180.f);openDist=3.7f;corrDist=2.50f;openPitch=radians(10.f);corrPitch=radians(6.0f);openFov=radians(40.f);corrFov=radians(45.f);}
+   // 电影巡游增加斜正面 3/4 主视角比重（开阔路段与宽幅主桥跨均优先斜正面构图，窄坡道自动切回轨迹跟拍）。
+   const float t=std::fmod(clock,26.f);
+   if(t<5.0f){shot=0;openOff=radians(34.f);corrOff=radians(24.f);openDist=4.65f;corrDist=2.68f;openPitch=radians(12.f);corrPitch=radians(6.2f);openFov=radians(42.f);corrFov=radians(45.f);}
+   else if(t<10.5f){shot=1;openOff=radians(-28.f);corrOff=radians(-22.f);openDist=3.55f;corrDist=2.48f;openPitch=radians(9.0f);corrPitch=radians(5.0f);openFov=radians(39.f);corrFov=radians(45.f);}
+   else if(t<15.5f){shot=2;openOff=radians(158.f);corrOff=radians(176.f);openDist=4.15f;corrDist=2.65f;openPitch=radians(11.f);corrPitch=radians(6.8f);openFov=radians(42.f);corrFov=radians(45.f);}
+   else if(t<21.0f){shot=3;openOff=radians(42.f);corrOff=radians(26.f);openDist=5.15f;corrDist=2.76f;openPitch=radians(13.5f);corrPitch=radians(6.8f);openFov=radians(43.f);corrFov=radians(45.f);}
+   else {shot=4;openOff=radians(-36.f);corrOff=radians(-24.f);openDist=3.75f;corrDist=2.55f;openPitch=radians(9.5f);corrPitch=radians(5.5f);openFov=radians(40.f);corrFov=radians(45.f);}
    const float arc=radians(2.2f)*std::sin(clock*.26f)*(1.f-.65f*corridorBlend);
-   openOff+=arc;corrOff+=arc*.4f;
+   openOff+=arc;corrOff+=arc*.35f;
    if(ended){
     shot=5;
-    openOff=radians(25.f);corrOff=radians(176.f);
-    openDist=4.1f+std::min(arrival,2.4f)*.3f;
+    openOff=radians(26.f);corrOff=radians(22.f);
+    openDist=4.0f+std::min(arrival,2.4f)*.3f;
     corrDist=2.65f+std::min(arrival,2.4f)*.15f;
-    openPitch=radians(11.f);corrPitch=radians(7.0f);
+    openPitch=radians(10.5f);corrPitch=radians(6.5f);
    }
   }
   const bool shotChanged=ready&&(director||done)&&(shot!=prevShot);
@@ -166,6 +171,15 @@ public:
   if(overheadBlend>.01f){
    distance=std::min(distance,2.95f+(1.f-overheadBlend)*3.5f);
    pitch=std::min(pitch,radians(7.5f)+(1.f-overheadBlend)*radians(11.f));
+  }
+  // 小巴礼让行人及礼让后重新起步期间，镜头平滑拉远并略微抬高，完整呈现车停人行、人走车动画面。
+  if(yieldBlend>.01f){
+   const float openWeight=1.f-corridorBlend*.40f;
+   const float wideDist=std::max(distance,7.2f);
+   distance=distance+(wideDist-distance)*yieldBlend*openWeight;
+   pitch=pitch+(radians(18.5f)-pitch)*yieldBlend*openWeight;
+   fov=fov+(radians(48.f)-fov)*yieldBlend*openWeight;
+   if(corridorBlend<.50f) offset=lerpAngle(offset,radians(46.f),yieldBlend*.85f);
   }
   distance*=std::max(1.f,.95f/aspect);
 
@@ -226,7 +240,9 @@ public:
   }
 
   // 4. Bridge/Corridor Breadcrumb-Trail Steadicam (glides dead-center along walked path: 0 pillar occlusion, silky 90/180 turns).
-  const bool useTrailMode=(corridorBlend>.22f)&&(director||done||angleIndex==0||angleIndex==3);
+  // In Director Cinema, keep oblique front-3/4 shots on the wide flat main bridge span, and switch to trail on steep/narrow ramps or shot 2.
+  const bool directorNeedsTrail=(shot==2)||(narrowBlend>.22f)||(std::abs(slopeAngle)>radians(8.f));
+  const bool useTrailMode=(yieldBlend<.25f)&&(corridorBlend>.22f)&&((director||done)?directorNeedsTrail:(angleIndex==0||angleIndex==3));
   if(useTrailMode){
    float trailDist=2.62f+.24f*runBlend-.14f*narrowBlend;
    float eyeHeight=1.52f-.08f*runBlend;
@@ -638,6 +654,7 @@ private:
  float corridorBlend=0,corridorVel=0;
  float narrowBlend=0,narrowVel=0;
  float overheadBlend=0,overheadVel=0;
+ float yieldBlend=0,yieldVel=0;
  float rigAz=0,rigAzVel=0,rigDist=3.9f,rigDistVel=0,rigPitch=radians(11),rigPitchVel=0,rigFov=radians(42),rigFovVel=0;
  float avoidAz=0,avoidDistScale=1.f,avoidHold=0;
 };

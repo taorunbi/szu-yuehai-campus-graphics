@@ -121,6 +121,7 @@ public:
     const GuideMotion&guideMotion()const{return guideMotionState;}
     float guideProgress() const { return routeLength>0 ? distance/routeLength : 0; }
     void restartWalk();
+    bool shuttleYieldShowcase() const { return shuttleYieldTimer>0.f; }
     float ringDegrees() const { return spin; }
     void trigger(Exhibit exhibit);
     bool exhibitActive(Exhibit exhibit) const;
@@ -157,6 +158,7 @@ private:
     float shuttleDistance=0, shuttleWheelSpin=0;
     std::array<float,6> shuttleArcs{}, shuttleSpins{};
     bool shuttlesReady=false;
+    float shuttleYieldTimer=0.f;
     std::array<int,96> routeMarkers{};
     std::array<int,2> feet{}, hands{};
     std::array<int,2> doors{};

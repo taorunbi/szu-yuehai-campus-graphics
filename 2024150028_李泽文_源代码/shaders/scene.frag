@@ -287,10 +287,13 @@ void main() {
 
     if (uSurface == 3 && texel.a < 0.25) discard;
     if(uToon==1){
-        float band=smoothstep(0.08,0.38,ndl);
-        vec3 tone=mix(vec3(0.80,0.82,0.91),vec3(1.0),band);
-        tone*=0.88+0.12*visibility;
-        tone*=mix(vec3(1.0),vec3(0.68,0.76,0.95),uEvening);
+        // 卡通角色增加柔和正视角补光与暖调阴影，避免逆光或桥棚下脸部发暗模糊。
+        float sunBand=smoothstep(0.05,0.35,ndl);
+        float viewFill=smoothstep(0.05,0.85,ndv);
+        float band=clamp(max(sunBand,viewFill*0.72),0.0,1.0);
+        vec3 tone=mix(vec3(0.90,0.88,0.92),vec3(1.06,1.04,1.02),band);
+        tone*=0.94+0.06*visibility;
+        tone*=mix(vec3(1.0),vec3(0.84,0.88,0.98),uEvening);
         vec3 painted=clamp(uTint*texel.rgb*tone,0.0,1.0);
         color=vec4(mix(painted,fogColorSrgb,smoothstep(235.0,580.0,distanceToEye)),1.0);
         return;

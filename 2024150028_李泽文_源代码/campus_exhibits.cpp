@@ -156,7 +156,7 @@ void Scene::buildExhibits() {
     }
 
     const int court=group("南区运动广场篮球展项",root,
-                         translation(plan::at(plan::sportsCourt))*rotationY(radians(-9)));
+                         translation(plan::at(plan::sportsCourt))*rotationY(plan::sportsCourtYaw));
     box(court,"篮架立柱",{hoopCenter.x,1.48f,-5.13f},{.12f,1.30f,.12f},Metal);
     beam(court,"篮板横向支架",{hoopCenter.x,2.41f,-5.16f},
          {hoopCenter.x,2.41f,-4.93f},.12f,.10f,Metal);
@@ -308,6 +308,7 @@ void Scene::updateExhibits(float dt) {
     shuttleDistance+=shuttleSpeed*dt;
     shuttleWheelSpin=std::remainder(shuttleWheelSpin+shuttleSpeed*dt/.22f,2*pi);
     const Vec3 ped=guidePosition();
+    bool anyPedYield=false;
     for(int b=0;b<int(shuttles.size());++b) {
         const bool isRev=(b>=3);
         const auto& loop=isRev ? loops.rev : loops.fwd;
@@ -323,9 +324,12 @@ void Scene::updateExhibits(float dt) {
         // 若角色复位/起点恰好与车辆重叠，立即将车辆平滑退回斑马线安全距离外。
         if(vertDist<1.5f && latDist<2.4f && std::abs(fwdDist)<3.2f) {
             shuttleArcs[b]=std::fmod(shuttleArcs[b]-6.5f+safeLoop,safeLoop);
+            anyPedYield=true;
             continue;
         }
-        bool yield=(vertDist<1.5f && latDist<2.8f && fwdDist>-1.5f && fwdDist<7.2f);
+        const bool pedYield=(vertDist<1.5f && latDist<2.8f && fwdDist>-1.5f && fwdDist<7.2f);
+        if(pedYield) anyPedYield=true;
+        bool yield=pedYield;
         // 同向车距保护，避免前车礼让时后车追尾。
         if(!yield) {
             const int base=isRev ? 3 : 0;
@@ -342,6 +346,8 @@ void Scene::updateExhibits(float dt) {
             shuttleSpins[b]=std::remainder(shuttleSpins[b]+step/.22f,2*pi);
         }
     }
+    if(anyPedYield) shuttleYieldTimer=2.6f;
+    else if(dt>0.f) shuttleYieldTimer=std::max(0.f,shuttleYieldTimer-dt);
 }
 
 void Scene::composeExhibits() {

@@ -195,8 +195,8 @@ void Scene::buildGround() {
              scaling({width*.258f,width*.258f,.08f}),false);
     };
     const int sports=group("运动场馆",root);
-    field(sports,at({1826,1506}),radians(-11),8.8f,16.8f);
-    const int leisure=group("南区运动广场",sports,translation(at(sportsCourt))*rotationY(radians(-9)));
+    field(sports,at({1816,1498}),radians(-22),8.8f,16.8f);
+    const int leisure=group("南区运动广场",sports,translation(at(sportsCourt))*rotationY(sportsCourtYaw));
     box(leisure,"运动广场浅色平台",{0,.38f,0},{10.42f,.75f,13.14f},Concrete);
     box(leisure,"沿桥侧的平台",{0,.89f,3.85f},{9.99f,.38f,4.67f},Stone);
     for(float x : {-2.41f,2.41f}) {
@@ -262,7 +262,12 @@ void Scene::buildBridge() {
          translation(junction+canopyHeight-Vec3{0,.05f,0})*rotationY(bridgeYaw)*scaling({3.55f,.14f,3.55f}));
     const std::vector<Vec3> openArtSpan(bridgeToArt.begin(),bridgeToArt.begin()+4);
     strip(bridge,"致艺楼二层露天白连廊底板",openArtSpan,2.75f,Plaster,true);
+    // 深灰石材走道从南侧交叉口平台外缘起铺，避免黑色路面延伸进主跨左转下桥口造成直行错觉。
     std::vector<Vec3> openArtPave=openArtSpan;
+    if(openArtPave.size()>=2) {
+        const Vec3 artDir=normalize(openArtPave[1]-openArtPave[0]);
+        openArtPave[0]=openArtPave[0]+artDir*1.85f;
+    }
     for(Vec3& p : openArtPave) p.y+=.035f;
     strip(bridge,"致艺楼连廊深灰石材走道",openArtPave,2.38f,Road,false);
     // 90° 转角方形平台补角，使南向转北向折角平顺不露缝。

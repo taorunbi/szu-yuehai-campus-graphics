@@ -219,7 +219,7 @@ struct Orbit {
             break;
         }
         case Exhibit::Basket:
-            target=transformPoint(translation(plan::at(sportsCourt))*rotationY(radians(-9)),{-2.41f,1.65f,-2.31f});
+            target=transformPoint(translation(plan::at(sportsCourt))*rotationY(plan::sportsCourtYaw),{-2.41f,1.65f,-2.31f});
             break;
         case Exhibit::SoftSports:
             sports(0);
@@ -961,7 +961,7 @@ private:
         if(inWalk) {
             obstacles.sync(scene);
             cinema.update(dt,scene.guidePosition(),scene.guideFacing(),float(width)/std::max(1,height),obstacles,
-                          orbit.camera(scene,float(width)/std::max(1,height)),!controlling,scene.guideProgress()>=.9999f,underBridgeCanopy());
+                          orbit.camera(scene,float(width)/std::max(1,height)),!controlling,scene.guideProgress()>=.9999f,underBridgeCanopy(),scene.shuttleYieldShowcase());
             if(cinema.blocked()) {autoWalk=false;notice=L"当前位置没有安全机位，请调整路线";noticeTime=1;}
             if(cinema.finished())autoWalk=false;
         }

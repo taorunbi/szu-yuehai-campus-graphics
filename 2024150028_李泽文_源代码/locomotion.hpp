@@ -29,7 +29,7 @@ struct LocomotionState {
 inline plan::WalkSample roundedWalk(const Vec3*points,std::size_t count,float distance){
     float travelled=0;
     for(std::size_t i=1;i+1<count;++i){const float before=length(points[i]-points[i-1]),after=length(points[i+1]-points[i]);travelled+=before;
-        const float radius=std::min(.28f,std::min(before,after)*.2f);
+        const float radius=std::min(.95f,std::min(before,after)*.2f);
         if(radius<.001f||distance<travelled-radius||distance>travelled+radius)continue;
         Vec3 in=normalize(points[i]-points[i-1]),out=normalize(points[i+1]-points[i]);
         const float t=std::clamp((distance-travelled+radius)/(2*radius),0.f,1.f);
