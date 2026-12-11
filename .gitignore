@@ -1,6 +1,4 @@
-# Local optional model: never redistribute
-**/nilou.skin
-**/local_nilou/
+# Raw authoring formats are not part of this private backup
 *.pmx
 *.vmd
 *.vrm

@@ -1,0 +1,37 @@
+{
+  "author": "Quaternius",
+  "license": "CC0-1.0",
+  "source": "https://quaternius.com/packs/universalanimationlibrary.html",
+  "target": "nilou.skin",
+  "leg_scale": 1.0059781485963684,
+  "mapped_bones": 50,
+  "clips": {
+    "idle_breathe": {
+      "source": "Idle_Loop",
+      "fps": 60,
+      "frames": 151,
+      "duration": 2.5,
+      "stride": 0.0,
+      "contact": 0.6,
+      "phase_offset": 0.0
+    },
+    "walk": {
+      "source": "Walk_Loop",
+      "fps": 60,
+      "frames": 81,
+      "duration": 1.3333333730697632,
+      "stride": 1.2989837724957334,
+      "contact": 0.3875,
+      "phase_offset": 0.0
+    },
+    "run": {
+      "source": "Jog_Fwd_Loop",
+      "fps": 60,
+      "frames": 57,
+      "duration": 0.9333333373069763,
+      "stride": 3.4,
+      "contact": 0.25,
+      "phase_offset": 0.0
+    }
+  }
+}
