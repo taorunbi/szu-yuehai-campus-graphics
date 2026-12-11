@@ -1,0 +1,5 @@
+vendor=Intel
+renderer=Intel(R) Iris(R) Xe Graphics
+version=4.6.0 - Build 32.0.101.7088
+vsync=1
+display_hz=120

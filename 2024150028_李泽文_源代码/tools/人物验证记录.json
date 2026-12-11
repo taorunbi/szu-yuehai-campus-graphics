@@ -1,0 +1,102 @@
+{
+  "build": "MSVC Release successful",
+  "python_tests": 8,
+  "motion_source": "Quaternius UAL Standard CC0: Idle_Loop, Walk_Loop, Jog_Fwd_Loop",
+  "rig": "Nilou 601 bones, 50 retargeted; v3 authored clips",
+  "tests": {
+    "loop_and_blend": true,
+    "frame_rate_independent_acceleration": true,
+    "planted_foot_mean_slip_m_s": 0.00710816,
+    "nilou_leg_mesh_displacement_m": 0.529627,
+    "nilou_arm_mesh_displacement_m": 0.273367,
+    "paused_sports_frozen": true,
+    "fallback_shoes_moving": "100/100",
+    "clearance_m": 2.195,
+    "installer_regeneration": true
+  },
+  "profile": {
+    "0": {
+      "frames": 288,
+      "fps": 57.21770221138273,
+      "mean_ms": 17.477108680555556,
+      "p95_ms": 24.249595,
+      "p99_ms": 25.151255000000003,
+      "max_ms": 26.3218,
+      "gpu_mean_ms": 16.88574861111111
+    },
+    "1": {
+      "frames": 671,
+      "fps": 60.774900817354485,
+      "mean_ms": 16.454160953800297,
+      "p95_ms": 18.20025,
+      "p99_ms": 24.95132,
+      "max_ms": 26.055,
+      "gpu_mean_ms": 15.937412965722801
+    },
+    "2": {
+      "frames": 491,
+      "fps": 61.30789850508618,
+      "mean_ms": 16.31111201629328,
+      "p95_ms": 17.7491,
+      "p99_ms": 24.154310000000006,
+      "max_ms": 24.7848,
+      "gpu_mean_ms": 15.787999796334013
+    }
+  },
+  "proof": "可执行文件/截图/人物流畅度优化_20261211",
+  "limits": [
+    "occasional slow frames",
+    "no full cloth collision",
+    "safety overrides planned shots; cuts can occur",
+    "extreme custom routes pause when no safe camera exists"
+  ],
+  "archive": "No nilou.skin or local_nilou/; CC0 fallback included",
+  "cinematic_camera": {
+    "modes": [
+      "interactive",
+      "director"
+    ],
+    "controls": "4 / C / K; mouse and W/S takeover",
+    "checks": [
+      "thin triangles",
+      "capsule clearance",
+      "transparent glazing",
+      "silhouette clipping",
+      "primitive interior",
+      "30/120Hz",
+      "first-frame pause",
+      "failure clock freeze",
+      "arrival failure rollback",
+      "manual takeover",
+      "end restart direction"
+    ],
+    "builtin_routes_failed_samples": 0,
+    "sampling_dt_seconds": 0.1,
+    "cpu_query_mean_ms": 0.97197,
+    "profile": {
+      "0": {
+        "frames": 270,
+        "fps": 59.81147025831444,
+        "p95_ms": 24.299949999999995,
+        "p99_ms": 25.430997,
+        "max_ms": 38.7008
+      },
+      "1": {
+        "frames": 494,
+        "fps": 61.564613557425204,
+        "p95_ms": 17.585675000000002,
+        "p99_ms": 24.855026,
+        "max_ms": 25.6398
+      },
+      "2": {
+        "frames": 306,
+        "fps": 61.19287103052495,
+        "p95_ms": 20.893275,
+        "p99_ms": 24.986204999999995,
+        "max_ms": 27.4301
+      }
+    },
+    "footage": "截图/电影运镜_20261211",
+    "review": "fresh whole-change review and follow-up fixes verified"
+  }
+}

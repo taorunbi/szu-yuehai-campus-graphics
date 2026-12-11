@@ -1,0 +1,17 @@
+# Local optional model: never redistribute
+**/nilou.skin
+**/local_nilou/
+*.pmx
+*.vmd
+*.vrm
+# Build and local tooling
+build/
+.vs/
+__pycache__/
+*.pyc
+*.obj
+*.pdb
+*.ilk
+*.log
+.env
+.env.*

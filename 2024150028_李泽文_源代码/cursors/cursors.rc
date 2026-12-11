@@ -1,0 +1,4 @@
+#include "cursor_ids.h"
+
+IDR_CURSOR_GRAB CURSOR "grab.cur"
+IDR_CURSOR_GRABBING CURSOR "grabbing.cur"

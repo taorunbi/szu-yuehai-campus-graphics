@@ -1,0 +1,14 @@
+* text=auto
+*.cpp text eol=crlf
+*.hpp text eol=crlf
+*.md text eol=lf
+*.py text eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.tga binary
+*.glb binary
+*.skin binary
+*.docx binary
+*.mp4 binary
+*.exe binary
