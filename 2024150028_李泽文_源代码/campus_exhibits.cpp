@@ -4,8 +4,8 @@
 namespace campus {
 namespace {
 struct ShuttleLoopData {
-    std::vector<Vec3> fwd, rev;
-    float lenFwd=1.f, lenRev=1.f, revBaseFrac=0.f;
+    std::vector<Vec3> fwd, rev, southFwd, southRev;
+    float lenFwd=1.f, lenRev=1.f, lenSouthFwd=1.f, lenSouthRev=1.f, revBaseFrac=0.f;
 };
 const ShuttleLoopData& shuttleLoops() {
     static const ShuttleLoopData data=[&] {
@@ -61,8 +61,16 @@ const ShuttleLoopData& shuttleLoops() {
             }
             return bestArc;
         };
+        // 沧海南区环线：致新门 → 南区餐厅 → 致艺楼 → 致远门 → 致和门 → 致腾/致原/致恒门 → 致诚门 → 春笛/夏筝/秋瑟/冬筑 → 致新门
+        for (Vec2 pt : canghaiRoad) out.southFwd.push_back(at(pt,.052f));
+        out.southFwd.push_back(at(canghaiEastSouth[0],.052f));
+        for (int i=int(canghaiEast.size())-2;i>=1;--i) out.southFwd.push_back(at(canghaiEast[i],.052f));
+        out.southRev.assign(out.southFwd.rbegin(),out.southFwd.rend());
+
         out.lenFwd=computeLen(out.fwd);
         out.lenRev=computeLen(out.rev);
+        out.lenSouthFwd=computeLen(out.southFwd);
+        out.lenSouthRev=computeLen(out.southRev);
         const float fFwd=arcToPoint(out.fwd,turnApex)/out.lenFwd;
         const float fRev=arcToPoint(out.rev,turnApex)/out.lenRev;
         float diff=std::fmod(fRev-fFwd-(1.f/6.f),1.f);
@@ -155,7 +163,7 @@ void Scene::buildExhibits() {
         part(ball,"黑色球面",Ball,WindowDark,placement(normal*.206f,size),false);
     }
 
-    const int court=group("南区运动广场篮球展项",root,
+    const int court=group("运动广场篮球展项",root,
                          translation(plan::at(plan::sportsCourt))*rotationY(plan::sportsCourtYaw));
     box(court,"篮架立柱",{hoopCenter.x,1.48f,-5.13f},{.12f,1.30f,.12f},Metal);
     beam(court,"篮板横向支架",{hoopCenter.x,2.41f,-5.16f},
@@ -200,6 +208,34 @@ void Scene::buildExhibits() {
             part(shuttleWheels[b][i],"金属轮毂",Cylinder,Metal,rotationZ(pi*.5f)*scaling({.24f,.20f,.24f}),false);
             box(shuttleWheels[b][i],"轮辐视觉标识",{0,0,0},{.21f,.05f,.34f},GoldAccent,false);
         }
+    }
+
+    // 6 座荔园小巴候车亭（北门立功站、元平体育馆站、校医院/运动广场站、朝夕楼/西南站、立德门西门站、致远门南区站）。
+    {
+        const int stopsGroup=group("荔园小巴候车亭群",root);
+        const int mStopTeal=customMaterial(0x1f8a7a,.36f,.15f);
+        const auto addShuttleStop=[&](const char* name,Vec2 posPx,Vec2 facePx) {
+            const Vec3 p=plan::at(posPx,0.f);
+            const Vec3 d=normalize(plan::at(facePx)-p);
+            const float yaw=std::atan2(d.x,d.z);
+            const int st=group(name,stopsGroup,translation(p)*rotationY(yaw));
+            box(st,"候车台石基",{0,.06f,0},{2.10f,.12f,.92f},Stone);
+            for(float sx : {-.86f,.86f})
+                box(st,"候车亭立柱",{sx,.88f,-.22f},{.08f,1.56f,.08f},Metal);
+            box(st,"候车亭背板玻璃",{0,.92f,-.26f},{1.68f,1.10f,.05f},GlassBlue,false);
+            box(st,"候车亭雨棚",{0,1.68f,-.04f},{2.25f,.09f,.95f},mStopTeal);
+            box(st,"候车亭木长凳",{0,.42f,-.08f},{1.35f,.08f,.32f},CourtWood);
+            // 站牌立柱与发光站点标识
+            box(st,"小巴站牌杆",{1.16f,.94f,.12f},{.06f,1.76f,.06f},Metal);
+            box(st,"小巴站牌板",{1.16f,1.46f,.12f},{.42f,.52f,.05f},mStopTeal);
+            box(st,"站牌路线灯条",{1.16f,1.56f,.15f},{.34f,.12f,.02f},Light,false);
+        };
+        addShuttleStop("立功门北门小巴站",{1260,470},{1236,420});
+        addShuttleStop("元平体育馆小巴站",{1460,925},{1497,911});
+        addShuttleStop("校医院运动广场小巴站",{1632,1625},{1665,1580});
+        addShuttleStop("朝夕楼西南小巴站",{1455,2475},{1485,2500});
+        addShuttleStop("立德门西门小巴站",{718,1760},{686,1748});
+        addShuttleStop("致远门南区小巴站",{1968,2255},{1922,2244});
     }
 
     // 校园内往来行人（22 名学生/行人，沿校园广场、湖畔与教学区步道双向步行，带摆臂与迈步动画）。
@@ -533,11 +569,20 @@ void Scene::updateExhibits(float dt) {
     if(shotTime>=0) shotTime=std::min(shotTime+dt,shotDuration);
     // 荔园小巴沿北区环校路行驶，遇到斑马线或道路上的行人时主动礼让停车，防止撞击或阻挡机位。
     const auto& loops=shuttleLoops();
+    const auto getLoop=[&](int b,float& safeLoop) -> const std::vector<Vec3>& {
+        if(b<3) { safeLoop=loops.lenFwd; return loops.fwd; }
+        if(b<6) { safeLoop=loops.lenRev; return loops.rev; }
+        if(b==6) { safeLoop=loops.lenSouthFwd; return loops.southFwd; }
+        safeLoop=loops.lenSouthRev; return loops.southRev;
+    };
     if(!shuttlesReady) {
         for(int b=0;b<int(shuttles.size());++b) {
-            const bool isRev=(b>=3);
-            const float safeLoop=isRev ? loops.lenRev : loops.lenFwd;
-            const float frac=std::fmod((isRev ? loops.revBaseFrac : 0.f)+float(b%3)/3.f,1.f);
+            float safeLoop=1.f;
+            (void)getLoop(b,safeLoop);
+            float frac=0.f;
+            if(b<3) frac=float(b)/3.f;
+            else if(b<6) frac=std::fmod(loops.revBaseFrac+float(b-3)/3.f,1.f);
+            else frac=(b==6) ? .15f : .65f;
             shuttleArcs[b]=frac*safeLoop;
             shuttleSpins[b]=0.f;
         }
@@ -549,9 +594,8 @@ void Scene::updateExhibits(float dt) {
     const Vec3 ped=guidePosition();
     bool anyPedYield=false;
     for(int b=0;b<int(shuttles.size());++b) {
-        const bool isRev=(b>=3);
-        const auto& loop=isRev ? loops.rev : loops.fwd;
-        const float safeLoop=isRev ? loops.lenRev : loops.lenFwd;
+        float safeLoop=1.f;
+        const auto& loop=getLoop(b,safeLoop);
         Vec3 busPos, busDir;
         sampleShuttlePose(loop,safeLoop,shuttleArcs[b],busPos,busDir);
         const Vec3 rightLane{-busDir.z*.55f,0.f,busDir.x*.55f};
@@ -577,8 +621,8 @@ void Scene::updateExhibits(float dt) {
         }
         bool yield=pedYield;
         // 同向车距保护，避免前车礼让时后车追尾。
-        if(!yield) {
-            const int base=isRev ? 3 : 0;
+        if(!yield && b<6) {
+            const int base=(b>=3) ? 3 : 0;
             for(int k=0;k<3;++k) {
                 const int other=base+k;
                 if(other==b) continue;
@@ -671,11 +715,20 @@ void Scene::composeExhibits() {
     lamp.emission=3.f*galleryLevel;
 
     const auto& loops=shuttleLoops();
+    const auto getLoop=[&](int b,float& safeLoop) -> const std::vector<Vec3>& {
+        if(b<3) { safeLoop=loops.lenFwd; return loops.fwd; }
+        if(b<6) { safeLoop=loops.lenRev; return loops.rev; }
+        if(b==6) { safeLoop=loops.lenSouthFwd; return loops.southFwd; }
+        safeLoop=loops.lenSouthRev; return loops.southRev;
+    };
     if(!shuttlesReady) {
         for(int b=0;b<int(shuttles.size());++b) {
-            const bool isRev=(b>=3);
-            const float safeLoop=isRev ? loops.lenRev : loops.lenFwd;
-            const float frac=std::fmod((isRev ? loops.revBaseFrac : 0.f)+float(b%3)/3.f,1.f);
+            float safeLoop=1.f;
+            (void)getLoop(b,safeLoop);
+            float frac=0.f;
+            if(b<3) frac=float(b)/3.f;
+            else if(b<6) frac=std::fmod(loops.revBaseFrac+float(b-3)/3.f,1.f);
+            else frac=(b==6) ? .15f : .65f;
             shuttleArcs[b]=frac*safeLoop;
             shuttleSpins[b]=0.f;
         }
@@ -685,9 +738,8 @@ void Scene::composeExhibits() {
         {-.56f,.22f,.82f},{.56f,.22f,.82f},{-.56f,.22f,-.82f},{.56f,.22f,-.82f}
     }};
     for (int b=0;b<int(shuttles.size());++b) {
-        const bool isRev=(b>=3);
-        const auto& loop=isRev ? loops.rev : loops.fwd;
-        const float safeLoop=isRev ? loops.lenRev : loops.lenFwd;
+        float safeLoop=1.f;
+        const auto& loop=getLoop(b,safeLoop);
         Vec3 busPos, busDir;
         sampleShuttlePose(loop,safeLoop,shuttleArcs[b],busPos,busDir);
         const float busYaw=std::atan2(busDir.x,busDir.z);

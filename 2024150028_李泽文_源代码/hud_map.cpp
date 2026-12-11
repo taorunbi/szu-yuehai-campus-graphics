@@ -219,10 +219,38 @@ void Hud::renderMap(int w,int h,float s,const HudState& state) {
     drawStreetName({485,500},L"深南大道");
     drawStreetName({333,2051},L"南海大道");
     drawStreetName({1721,2248},L"白石路");
-    drawStreetName({1290,3252},L"学府路");
+    drawStreetName({1180,3260},L"学府路");
+    drawStreetName({2180,2975},L"高新南十道");
     drawStreetName({1930,560},L"科技南一路");
     drawStreetName({2650,1410},L"岗园路");
-    drawStreetName({2625,2210},L"高新南九道");
+    drawStreetName({2625,2160},L"高新南九道");
+    drawStreetName({2570,2540},L"海云路");
+    drawStreetName({1540,1115},L"深大东路");
+    drawStreetName({2340,2340},L"南区校道");
+    // 周边地铁站醒目标识（深大站、深大南站）
+    const auto drawMetro=[&](Vec2 point,const wchar_t* name) {
+        const Vec2 sc=project(plan::at(point));
+        const int fs=std::max(8,int(11*s));
+        const Glyph& g=raster(name,fs,true);
+        block({sc.x-4*s,sc.y-3*s,g.w+8*s,g.h+6*s},rgba(0x1f6fa8),4*s);
+        text(sc.x,sc.y,name,fs,white,true);
+    };
+    drawMetro({1755,280},L"M 深大站");
+    drawMetro({1685,2795},L"M 深大南站");
+    // 荔园小巴北环与南区环线示意线
+    const auto drawShuttleRing=[&](const auto& pts,bool close) {
+        const Color teal=rgba(0x1f8a7a);
+        for(std::size_t i=1;i<pts.size();++i)
+            stroke(project(plan::at(pts[i-1])),project(plan::at(pts[i])),1.6f*s,teal);
+        if(close && pts.size()>2)
+            stroke(project(plan::at(pts.back())),project(plan::at(pts.front())),1.6f*s,teal);
+    };
+    drawShuttleRing(plan::lideRoad,false);
+    drawShuttleRing(plan::ligongRoad,false);
+    drawShuttleRing(plan::liyanEast,false);
+    drawShuttleRing(plan::liyanRoad,false);
+    drawShuttleRing(plan::canghaiRoad,false);
+    drawShuttleRing(plan::canghaiEast,false);
     {
         const Vec2 yy=project(plan::at({1800,1105}));
         text(yy.x,yy.y,L"阳光粤海（校外）",int(11*s),rgba(0x7c847a));

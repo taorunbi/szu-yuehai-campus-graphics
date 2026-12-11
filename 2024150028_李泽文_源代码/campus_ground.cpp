@@ -152,6 +152,95 @@ void Scene::buildGround() {
     lake("上文山湖",upperShore,upperLake);
     lake("下文山湖",lowerShore,lowerLake);
 
+    // 文山湖两座校内人行拱桥（上文山湖中部拱桥 + 下文山湖中部拱桥），木石栏杆优雅跨水连接两岸步道。
+    {
+        const auto addLakeBridge=[&](const char* name,Vec2 pA,Vec2 pB,float width,float archLift) {
+            const Vec3 a=at(pA,.07f), b=at(pB,.07f);
+            const Vec3 mid=(a+b)*.5f;
+            const Vec3 diff=b-a;
+            const float span=length(diff);
+            const float yaw=std::atan2(diff.x,diff.z);
+            const int br=group(name,site,translation(mid)*rotationY(yaw));
+            // 两岸石质桥台
+            for(float end : {-1.f,1.f})
+                box(br,"湖桥石桥台",{0,.14f,end*(span*.5f+.15f)},{width+.45f,.32f,.72f},Stone);
+            constexpr int segs=8;
+            for(int i=0;i<segs;++i) {
+                const float u0=float(i)/segs, u1=float(i+1)/segs, um=(u0+u1)*.5f;
+                const float z0=(u0-.5f)*span, z1=(u1-.5f)*span, zm=(um-.5f)*span;
+                const float y0=std::sin(u0*pi)*archLift, y1=std::sin(u1*pi)*archLift;
+                const float ym=(y0+y1)*.5f;
+                const float pitch=-std::atan2(y1-y0,z1-z0);
+                const float segLen=std::hypot(z1-z0,y1-y0)+.06f;
+                const Mat4 segXf=translation({0,ym,zm})*rotationX(pitch);
+                part(br,"拱桥石基梁",Cube,Stone,segXf*translation({0,-.09f,0})*scaling({width,.14f,segLen}));
+                part(br,"拱桥木铺面",Cube,CourtWood,segXf*translation({0,.02f,0})*scaling({width-.16f,.08f,segLen}),false);
+                for(float sx : {-1.f,1.f}) {
+                    const float rx=sx*(width*.5f-.07f);
+                    part(br,"拱桥扶手",Cube,CourtWood,segXf*translation({rx,.56f,0})*scaling({.08f,.08f,segLen}),false);
+                    part(br,"拱桥下横杆",Cube,Metal,segXf*translation({rx,.32f,0})*scaling({.04f,.04f,segLen}),false);
+                    box(br,"拱桥立柱",{rx,y0+.30f,z0},{.07f,.58f,.07f},Stone);
+                }
+            }
+            for(float sx : {-1.f,1.f})
+                box(br,"拱桥末柱",{sx*(width*.5f-.07f),.30f,span*.5f},{.07f,.58f,.07f},Stone);
+        };
+        addLakeBridge("上文山湖拱桥",{932,2124},{1128,2128},1.18f,.62f);
+        addLakeBridge("下文山湖拱桥",{706,2485},{858,2511},1.08f,.50f);
+    }
+
+    // 跨外围市政主干道 4 座人行天桥（深南大道×2：立功门北侧、深大站/立心门；南海大道×2：立德门西侧、立业门西侧）。
+    {
+        const auto addStreetOverpass=[&](const char* name,Vec2 centerPx,Vec2 roadDirA,Vec2 roadDirB,float span,float deckY) {
+            const Vec3 c=at(centerPx,0.f);
+            const Vec3 rDir=normalize(at(roadDirB)-at(roadDirA));
+            // 桥跨垂直于主干道方向，局部 +Z 沿桥跨方向
+            const Vec3 crossDir{-rDir.z,0.f,rDir.x};
+            const float yaw=std::atan2(crossDir.x,crossDir.z);
+            const int ov=group(name,site,translation(c)*rotationY(yaw));
+            constexpr float w=1.72f;
+            // 主跨钢箱梁、防滑桥面与轻盈雨棚顶
+            box(ov,"天桥主跨箱梁",{0,deckY-.18f,0},{w+.18f,.34f,span},Concrete);
+            box(ov,"天桥步行桥面",{0,deckY+.02f,0},{w-.08f,.06f,span},Paving,false);
+            box(ov,"天桥白色雨棚",{0,deckY+2.05f,0},{w+.36f,.10f,span-.6f},BridgeRoof);
+            for(float sx : {-1.f,1.f}) {
+                box(ov,"天桥玻璃护栏",{sx*(w*.5f-.05f),deckY+.46f,0},{.05f,.78f,span},GlassBlue,false);
+                box(ov,"天桥上扶手",{sx*(w*.5f-.05f),deckY+.88f,0},{.07f,.06f,span},Metal,false);
+            }
+            for(int k=-2;k<=2;++k) {
+                const float z=k*(span*.20f);
+                for(float sx : {-1.f,1.f})
+                    box(ov,"雨棚钢立柱",{sx*(w*.5f-.06f),deckY+1.04f,z},{.08f,2.04f,.08f},Metal);
+            }
+            // 路外两侧落地桥墩与平行人行道下行楼梯（彻底避开车行道）
+            const float pierZ=span*.5f-.35f;
+            for(float end : {-1.f,1.f}) {
+                const float pz=end*pierZ;
+                part(ov,"路外天桥桥墩",Cylinder,Stone,placement({0,(deckY-.32f)*.5f,pz},{.56f,deckY-.32f,.56f}));
+                box(ov,"天桥端头平台",{0,deckY-.14f,end*(span*.5f+.55f)},{w+.32f,.28f,1.45f},Concrete);
+                // 沿主干道一侧顺直下梯（局部 +X 方向，贴人行道外侧）
+                constexpr int steps=9;
+                const float stairStartX=w*.5f+.15f, stairLen=4.85f;
+                for(int st=0;st<steps;++st) {
+                    const float u=(st+.5f)/steps;
+                    const float sy=deckY*(1.f-u);
+                    const float sx=stairStartX+u*stairLen;
+                    box(ov,"天桥阶梯",{sx,sy-.08f,end*(span*.5f+.55f)},{.58f,.14f,1.12f},Stone);
+                }
+                const float pitch=std::atan2(deckY,stairLen);
+                const float diag=std::hypot(deckY,stairLen);
+                const Mat4 stXf=translation({stairStartX+stairLen*.5f,deckY*.5f,end*(span*.5f+.55f)})*rotationZ(-pitch);
+                part(ov,"天桥梯梁",Cube,Concrete,stXf*translation({0,-.18f,0})*scaling({diag,.22f,1.12f}));
+                for(float sz : {-.54f,.54f})
+                    part(ov,"天桥梯侧扶手",Cube,Metal,stXf*translation({0,.58f,sz})*scaling({diag,.06f,.06f}),false);
+            }
+        };
+        addStreetOverpass("立功门深南大道人行天桥",{1090,204},{907,298},{1330,80},10.6f,3.85f);
+        addStreetOverpass("深大站深南大道人行天桥",{1565,-42},{1330,80},{1599,-60},10.6f,3.85f);
+        addStreetOverpass("立德门南海大道人行天桥",{418,1834},{269,1564},{445,1883},9.6f,3.85f);
+        addStreetOverpass("立业门南海大道人行天桥",{605,2991},{525,2845},{802,3350},9.6f,3.85f);
+    }
+
     const int alleys=group("天人广场轴线与校园步道",site);
     strip(alleys,"北侧入口轴路",mapped({{1096,1620},{1138,1682},{1187,1730},{1218,1773}},.057f),2.02f,Paving);
     strip(alleys,"通往南馆的步道",mapped({{1223,1778},{1278,1814},{1324,1848},{1362,1878}},.058f),1.76f,Stone);
@@ -176,7 +265,7 @@ void Scene::buildGround() {
         {1050,1852},{1074,1864},{1068,1886},{1030,1888},{1010,1900},{994,1872},{966,1868}},waterHeight),Pond);
 
     const auto field = [&](int siteNode,Vec3 world,float yaw,float width,float size) {
-        const int f=group("足球场和草皮条带",siteNode,translation(world)*rotationY(yaw));
+        const int f=group("海边足球场和草皮条带",siteNode,translation(world)*rotationY(yaw));
         box(f,"球场草皮",{0,.085f,0},{width,.12f,size},CourtGreen,false);
         for(int i=0;i<7;++i)
             box(f,"草皮修剪条纹",{0,.150f,(i-3)*size/7.f},{width,.014f,size/14.f},Lawn,false);
@@ -196,7 +285,7 @@ void Scene::buildGround() {
     };
     const int sports=group("运动场馆",root);
     field(sports,at({1816,1498}),radians(-22),8.8f,16.8f);
-    const int leisure=group("南区运动广场",sports,translation(at(sportsCourt))*rotationY(sportsCourtYaw));
+    const int leisure=group("运动广场",sports,translation(at(sportsCourt))*rotationY(sportsCourtYaw));
     box(leisure,"运动广场浅色平台",{0,.38f,0},{10.42f,.75f,13.14f},Concrete);
     box(leisure,"沿桥侧的平台",{0,.89f,3.85f},{9.99f,.38f,4.67f},Stone);
     for(float x : {-2.41f,2.41f}) {

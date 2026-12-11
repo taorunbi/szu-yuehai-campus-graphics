@@ -46,7 +46,7 @@ inline constexpr std::array<Vec2,33> northBoundary={{
     {639,2953},{552,2782},{551,2540},{551,2220},{521,2044},{434,1835},
     {302,1594},{142,1303},{15,1010}
 }};
-// 按最新官方矢量图与航拍比例展开沧海南区东西纵深，东缘衔接岗园路与高新南九道，南缘衔接学府路。
+// 按最新官方矢量图与航拍比例展开沧海南区东西纵深，东缘衔接岗园路与高新南九道，南缘衔接高新南十道与学府路。
 inline constexpr std::array<Vec2,18> southBoundary={{
     {2295,1214},{2565,1345},{2655,1465},{2670,1620},{2605,1865},{2545,2135},
     {2525,2415},{2515,2610},{2475,2775},{2395,2840},{2068,2940},{1817,3029},
@@ -183,10 +183,10 @@ struct RoutePath {
     std::size_t count;
 };
 inline constexpr std::array<RoutePath,routeCount> routes={{
-    {L"召南桥",L"立言门侧 → 召南桥 → 致远门侧",walk.data(),walk.size()},
+    {L"召南桥",L"立言门侧 → 2号天桥（召南天桥） → 致远门侧",walk.data(),walk.size()},
     {L"校园主轴",L"立德门侧 → 时光广场 → 天人广场",mainWalk.data(),mainWalk.size()},
     {L"沧海教学区",L"桑田广场 → 致知楼侧 → 致腾楼北侧",southWalk.data(),southWalk.size()},
-    {L"新天桥（周南桥）",L"南区餐厅 → 周南桥 → 荔山生活区",newBridgeWalk.data(),newBridgeWalk.size()}
+    {L"新天桥（周南桥）",L"南区餐厅 → 1号天桥（周南桥） → 运动广场",newBridgeWalk.data(),newBridgeWalk.size()}
 }};
 inline constexpr const RoutePath& path(Route route) { return routes[static_cast<int>(route)]; }
 

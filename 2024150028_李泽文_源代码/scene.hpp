@@ -154,10 +154,10 @@ private:
     static constexpr float kickDuration=1.85f;
     static constexpr float shotDuration=2.12f;
     int root=-1, armillary=-1, guide=-1, ball=-1, barrier=-1, basketball=-1;
-    std::array<int,6> shuttles{};
-    std::array<std::array<int,4>,6> shuttleWheels{};
+    std::array<int,8> shuttles{};
+    std::array<std::array<int,4>,8> shuttleWheels{};
     float shuttleDistance=0, shuttleWheelSpin=0;
-    std::array<float,6> shuttleArcs{}, shuttleSpins{};
+    std::array<float,8> shuttleArcs{}, shuttleSpins{};
     bool shuttlesReady=false;
     float shuttleYieldTimer=0.f;
     int shuttleYieldBusIndex=-1;

@@ -748,6 +748,62 @@ void Scene::buildDistricts() {
     refinedSideGate(south,"致新门",gateZhixin,gateZhixinApproach,SignGateZhixin,3.18f,1.48f,Brick,Plaster,GoldAccent);
     refinedSideGate(south,"致诚门",gateZhicheng,gateZhichengApproach,SignGateZhicheng,3.14f,1.50f,Concrete,Stone,Brass);
     refinedSideGate(south,"致恒门",gateZhiheng,gateZhihengApproach,SignGateZhiheng,2.98f,1.52f,Concrete,BaseStone,Metal);
+    refinedSideGate(south,"致和门",gateZhihe,gateZhiheApproach,SignGateZhihe,3.04f,1.50f,Stone,BaseStone,Purple);
+
+    // 校友广场（2020 年落成，内庭院式白色现代回廊与展厅/咖啡交流空间）：元平体育馆南侧、艺术邨西侧。
+    {
+        const int alumni=group("校友广场",north,translation(at(alumniPlaza))*rotationY(radians(18.f)));
+        box(alumni,"校友广场石质基座",{0,.14f,0},{5.60f,.28f,4.70f},Paving);
+        box(alumni,"中庭下沉景坪",{0,.29f,0},{2.60f,.04f,2.10f},Lawn,false);
+        // 东西两侧白墙玻璃主翼（展厅与咖啡交流空间）
+        for(float sx : {-1.f,1.f}) {
+            box(alumni,"校友广场侧翼主体",{sx*2.02f,1.22f,0},{1.18f,1.88f,4.10f},Plaster);
+            box(alumni,"侧翼落地玻璃窗",{sx*1.42f,1.12f,0},{.08f,1.42f,2.85f},GlassBlue);
+            box(alumni,"侧翼外立面景窗",{sx*2.62f,1.28f,0},{.06f,1.02f,2.50f},GlassBlue,false);
+            box(alumni,"侧翼白色挑檐",{sx*2.02f,2.24f,0},{1.46f,.16f,4.45f},Plaster);
+            box(alumni,"檐下暖光灯带",{sx*1.52f,2.14f,0},{.08f,.05f,3.60f},Light,false);
+        }
+        // 南北连廊与柱列形成完整内庭院回廊
+        for(float sz : {-1.f,1.f}) {
+            box(alumni,"南北连廊顶板",{0,2.24f,sz*1.85f},{3.20f,.16f,.78f},Plaster);
+            for(float cx : {-1.05f,0.f,1.05f})
+                box(alumni,"回廊立柱",{cx,1.22f,sz*1.62f},{.14f,1.88f,.14f},Stone);
+        }
+        // 中庭景观树与木质交流长凳
+        part(alumni,"中庭树干",Cylinder,Bark,placement({-.45f,.75f,.22f},{.14f,.95f,.14f}));
+        part(alumni,"中庭树冠",Crown,LeafMid,placement({-.45f,1.52f,.22f},{1.08f,.85f,1.02f}));
+        box(alumni,"中庭木质坐凳",{.55f,.46f,-.30f},{1.10f,.10f,.38f},CourtWood);
+        box(alumni,"中庭景石小品",{.55f,.42f,.52f},{.58f,.32f,.44f},Stone);
+    }
+
+    // 石头坞广场（汇智楼东侧、校医院西南侧）：阶梯石座、花岗岩景石群、镜面浅水池与木钢廊架。
+    {
+        const int stw=group("石头坞广场",north,translation(at(shitouwuPlaza))*rotationY(radians(-24.f)));
+        box(stw,"石头坞下层石坪",{0,.11f,0},{6.80f,.22f,5.40f},Paving);
+        box(stw,"石头坞上层石台",{0,.28f,-.45f},{4.80f,.16f,3.40f},Stone);
+        // 标志性花岗岩巨石景群（呼应“石头坞”地名意象）
+        box(stw,"主景石",{-.95f,.78f,-.65f},{1.18f,.92f,.88f},MountainRock);
+        box(stw,"配石一",{-1.62f,.56f,-.18f},{.68f,.52f,.62f},BaseStone);
+        box(stw,"配石二",{-.22f,.52f,-1.18f},{.74f,.46f,.58f},Stone);
+        // 静水浅池
+        box(stw,"水池石沿",{1.18f,.34f,-.35f},{1.86f,.14f,1.62f},BaseStone);
+        box(stw,"广场浅水镜面",{1.18f,.39f,-.35f},{1.62f,.05f,1.38f},Pond,false);
+        // 现代木钢格栅遮阳廊架
+        for(float px : {-2.25f,2.25f}) {
+            for(float pz : {-1.85f,-.95f})
+                box(stw,"廊架钢柱",{px,1.26f,pz},{.12f,1.90f,.12f},Metal);
+        }
+        box(stw,"廊架主横梁",{0,2.22f,-1.40f},{4.85f,.14f,1.15f},Metal);
+        for(int k=-5;k<=5;++k)
+            box(stw,"廊架木格栅",{k*.42f,2.26f,-1.40f},{.10f,.08f,1.25f},CourtWood,false);
+        // 阶梯看台坐凳与矮柱暖灯
+        for(int row=0;row<2;++row)
+            box(stw,"石质阶梯坐凳",{0,.40f+row*.20f,1.35f+row*.52f},{4.20f,.18f,.44f},Stone);
+        for(float lx : {-2.65f,2.65f}) {
+            box(stw,"庭院灯柱",{lx,.58f,1.85f},{.12f,.72f,.12f},BaseStone);
+            box(stw,"庭院暖灯头",{lx,.98f,1.85f},{.16f,.14f,.16f},Light,false);
+        }
+    }
 }
 
 } // namespace campus

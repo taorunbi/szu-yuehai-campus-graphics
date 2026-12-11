@@ -9,7 +9,7 @@
 #include <utility>
 
 namespace campus::navigation {
-static_assert(landmarks.size()==58,"Update the outdoor approach table when landmarks change.");
+static_assert(landmarks.size()==62,"Update the outdoor approach table when landmarks change.");
 
 // Points are outdoor approach points, not building centers. Length is in scene
 // units, using the same map scale as Scene::walkSpeed (not survey metres).
@@ -25,7 +25,7 @@ struct Edge { int to; float cost; bool bridge; };
 struct Graph {
     std::vector<Vec3> points;
     std::vector<std::vector<Edge>> edges;
-    std::array<int,58> approaches{};
+    std::array<int,62> approaches{};
     std::vector<Segment> segments;
 
     int node(Vec3 p) {
@@ -81,6 +81,7 @@ inline Graph makeGraph() {
     g.road({gateLide,{682,1820}},0);
     g.road({{2417,2420},gateZhicheng},1);
     g.road({{2328,2742},gateZhiheng},1);
+    g.road({{1865,2710},gateZhihe},1);
     // 南区餐厅东向正门广场直通致新门方向沧海东路的步行连线。
     g.road({{2240,1688},{2318,1668},{2377,1650}},1);
     g.road({{2088,1550},{2146,1558},{2195,1630},{2240,1688}},1);
@@ -127,6 +128,9 @@ inline Graph makeGraph() {
     g.road({{1497,911},{1420,985},{1335,1025}},0);
     g.road({{1694,1110},{1730,1110},{1730,900},{1705,800}},0);
     g.road({{1642,1968},{1660,1790},{1725,1749}},0);
+    g.road({{1692,1665},{1725,1749}},0);
+    g.road({{1321,1074},alumniPlaza,{1420,985}},0);
+    g.road({{1474,1742},shitouwuPlaza,{1583,2005}},0);
     g.road({{1665,1580},{1660,1500},{1665,1460}},0);
     // Library main stair approach and main-axis/standing plaza junction.
     g.road({{1096,1620},{1107,1641}},0);
@@ -168,20 +172,21 @@ inline Graph makeGraph() {
     }
     // Index-aligned outdoor approach hints. Each is projected onto its own
     // bank's authored edges and splits that edge exactly; no shortcut is added.
-    const std::array<Vec2,58> hints={{
+    const std::array<Vec2,62> hints={{
         gateLide,{718,2955},{701,468},{1182,338},gateLixin,gateLiyan,
         {1107,1641},{1187,1730},{1307,1818},{1080,1240},{1335,1025},
         {1705,800},{1310,450},{800,900},{730,1650},{819,1792},{1420,985},
         {1563,1305},{880,2230},{834,2350},{998,2737},{1485,2500},{1725,1749},
-        {1838,2040},gateZhiyuan,{2500,1398},gateZhicheng,gateZhiheng,
+        {1838,2040},gateZhiyuan,{2500,1398},gateZhicheng,gateZhiheng,gateZhihe,
         {2006,1780},{2195,2145},{2013,2179},{2240,1688},{2381,1750},
         {2070,2205},{2151,2334},{2325,2666},{2210,2600},{1960,2835},
         {2463,1451},{2444,1505},{2377,1650},{2380,1715},{2220,2190},
         {2212,2095},{2475,1960},{1435,2298},{1665,1460},{1220,680},
         {2047,1357},{1275,795},{1544,1655},{982,1314},
-        {715,1445},{1408,1228},{1503,1294},{1473,1178},{1175,2402},{824,2902}
+        {715,1445},{1408,1228},{1503,1294},{1473,1178},{1175,2402},{824,2902},
+        alumniPlaza,shitouwuPlaza,{1692,1665}
     }};
-    std::array<std::size_t,58> approachSegment{}; std::array<float,58> approachT{};
+    std::array<std::size_t,62> approachSegment{}; std::array<float,62> approachT{};
     for(std::size_t k=0;k<hints.size();++k) {
         float best=std::numeric_limits<float>::infinity();
         const bool isBridge=landmarks[k].point.x==bridgeCenter.x||landmarks[k].point.x==newBridgeCenter.x;

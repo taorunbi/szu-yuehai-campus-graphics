@@ -10,7 +10,7 @@ inline constexpr Vec2 gateLigong{1182,338};
 // 按用户标注图校正：田径场外侧，门柱连线与红框长边一致。
 inline constexpr Vec2 gateLixin{1713,478};
 // 立德门坐落于南海大道入口直段（避开立德路/立言路分叉口），立言门坐落于立言门连道东端（避开白石路车行道），
-// 致诚门与致恒门分别坐落于沧海东缘（面高新南九道）与南缘（面学府路），彻底离开校内环路。
+// 致诚门（面南区校道/海云路）、致恒门（面高新南十道）与致和门（面白石路近深大南站）均独立设于南区外缘，彻底离开校内环路。
 inline constexpr Vec2 gateLide{582,1852};
 inline constexpr Vec2 gateLiye{718,2955};
 inline constexpr Vec2 gateLiyan{1708,2194};
@@ -18,6 +18,7 @@ inline constexpr Vec2 gateZhiyuan{1870,2240};
 inline constexpr Vec2 gateZhixin{2500,1398};
 inline constexpr Vec2 gateZhicheng{2492,2402};
 inline constexpr Vec2 gateZhiheng{2372,2808};
+inline constexpr Vec2 gateZhihe{1824,2735};
 
 // 用入口外侧的一点确定门牌正面，也可用于布置近景相机。
 inline constexpr Vec2 gateLizhiApproach{669,426};
@@ -31,6 +32,7 @@ inline constexpr Vec2 gateZhiyuanApproach{1810,2221};
 inline constexpr Vec2 gateZhixinApproach{2565,1342};
 inline constexpr Vec2 gateZhichengApproach{2560,2380};
 inline constexpr Vec2 gateZhihengApproach{2405,2875};
+inline constexpr Vec2 gateZhiheApproach{1755,2742};
 
 inline constexpr Vec2 athleticField{1615,673};
 inline constexpr float athleticYaw=5.4f*pi/180.f;
@@ -44,6 +46,9 @@ inline constexpr Vec2 humanitiesHall{579,889};
 inline constexpr Vec2 educationHall{603,1579};
 inline constexpr Vec2 assemblyHall{853,1632};
 inline constexpr Vec2 artVillage{1511,982};
+inline constexpr Vec2 alumniPlaza{1408,1095};
+inline constexpr Vec2 shitouwuPlaza{1525,1775};
+inline constexpr Vec2 seasideFootball{1816,1498};
 inline constexpr Vec2 lishanDorms{1492,1368};
 inline constexpr Vec2 southwestDorms{1091,2790};
 inline constexpr Vec2 zhaoXi{1558,2562};
