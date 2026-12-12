@@ -258,7 +258,6 @@ void Scene::buildExhibits() {
             w.speed=1.10f+.35f*float(style%4)/3.f;
             if(!runner)return;
             w.runner=true;
-            w.speed=2.6f+.23f*style;
             const Mat4 field=translation(plan::at(plan::athleticField))*rotationY(plan::athleticYaw);
             const float radius=4.31f+.18f*(1.f+2.f*style);
             w.path.clear();
@@ -269,6 +268,7 @@ void Scene::buildExhibits() {
             w.path.push_back(w.path.front());
             w.length=0;
             for(size_t i=1;i<w.path.size();++i)w.length+=length(w.path[i]-w.path[i-1]);
+            w.speed=w.length/18.f;
             w.dist=w.length*(.07f+.25f*style);
         };
         for(int i=0;i<36;++i)addWalker(i,false);
@@ -457,11 +457,30 @@ void Scene::buildExhibits() {
     }
 }
 
-// Validate whole edges once, including sloped bridge segments. Changes of
-// direction happen at junctions, never by cutting across a building corner.
-void Scene::prepareTraffic() {
-    CameraObstacles obstacles;
-    obstacles.rebuild(*this);
+namespace {
+float groundDistance2(Vec3 p,Vec3 a,Vec3 b){
+    Vec3 d=b-a,v=p-a;
+    d.y=v.y=0;
+    const Vec3 offset=v-d*std::clamp(dot(v,d)/std::max(1e-8f,dot(d,d)),0.f,1.f);
+    return dot(offset,offset);
+}
+bool pathsNear(Vec3 a,Vec3 b,Vec3 c,Vec3 d,float gap){
+    const auto side=[](Vec3 u,Vec3 v,Vec3 p){
+        return (v.x-u.x)*(p.z-u.z)-(v.z-u.z)*(p.x-u.x);
+    };
+    if(side(a,b,c)*side(a,b,d)<0 && side(c,d,a)*side(c,d,b)<0)return true;
+    return std::min({groundDistance2(a,c,d),groundDistance2(b,c,d),
+                     groundDistance2(c,a,b),groundDistance2(d,a,b)})<gap*gap;
+}
+}
+
+// Build an independent ground-level pedestrian graph. Keep the navigation
+// centerlines available to the guide, including both bridge approaches.
+void Scene::prepareTraffic(const CameraObstacles* sharedObstacles) {
+    if(!walkPoints.empty())return;
+    CameraObstacles ownedObstacles;
+    if(!sharedObstacles)ownedObstacles.rebuild(*this);
+    const CameraObstacles& obstacles=sharedObstacles?*sharedObstacles:ownedObstacles;
     for(auto& lane:trafficRoutes){
         for(size_t i=1;i<lane.path.size();++i){
             Vec3 lift{0,.94f,0};
@@ -477,8 +496,6 @@ void Scene::prepareTraffic() {
         v.arc*=safe->length/trafficRoutes[v.route].length;
         v.route=int(safe-trafficRoutes.begin());
     }
-    const auto& graph=navigation::detail::graph();
-    walkLinks.resize(graph.points.size());
     const auto overWater=[](Vec3 p,const auto& shore){
         bool inside=false;
         Vec3 a=plan::at(shore.back());
@@ -489,31 +506,96 @@ void Scene::prepareTraffic() {
         }
         return inside;
     };
-    for(int i=0;i<int(graph.points.size());++i)for(const auto& e:graph.edges[i]){
-        if(i>=e.to)continue;
-        Vec3 a=graph.points[i],b=graph.points[e.to];
-        bool blocked=false;
-        for(float h:{.36f,.76f,1.16f,1.51f}){
-            Vec3 lift{0,h,0};
-            if(obstacles.staticBlocked(a+lift,b+lift,.22f)){blocked=true;break;}
+    struct Corridor { Vec3 a,b; float gap; };
+    std::vector<Corridor> reserved;
+    std::vector<Vec3> candidates;
+    const auto sample=[&](Vec3 a,Vec3 b){
+        a.y=b.y=.055f;
+        const int steps=std::max(1,int(std::ceil(length(b-a)/1.65f)));
+        for(int j=0;j<=steps;++j)candidates.push_back(a+(b-a)*(float(j)/steps));
+    };
+    const auto road=[&](const auto& line,float width,bool verge=true){
+        for(size_t i=1;i<line.size();++i){
+            Vec3 a=plan::at(line[i-1]),b=plan::at(line[i]);
+            reserved.push_back({a,b,width*.5f+.46f});
+            if(!verge)continue;
+            const Vec3 d=normalize(b-a);
+            for(float side:{-1.f,1.f}){
+                Vec3 offset=Vec3{-d.z,0,d.x}*(side*(width*.5f+1.21f));
+                sample(a+offset,b+offset);
+            }
         }
-        const int steps=std::max(1,int(std::ceil(length(b-a)/.12f)));
-        for(int j=0;!blocked&&j<=steps;++j){
-            Vec3 p=a+(b-a)*(float(j)/steps);
-            blocked=overWater(p,plan::upperShore)||overWater(p,plan::lowerShore);
-        }
-        if(!blocked){walkLinks[i].push_back(e.to);walkLinks[e.to].push_back(i);}
+    };
+    using namespace plan;
+    road(ligongRoad,2.75f);road(liyanRoad,2.72f);road(liyanEast,2.72f);
+    road(liyanGateRoad,4.65f);road(lideRoad,2.8f);road(xueshengWestRoad,2.55f);
+    road(wenkeLoopRoad,2.55f);road(sportsConnectorRoad,2.45f);road(southwestLoopRoad,2.5f);
+    road(canghaiRoad,2.65f);road(canghaiEast,2.5f);road(canghaiEastSouth,2.5f);
+    road(baishi,6.86f,false);road(shennanRoad,7.75f,false);road(nanhaiRoad,6.9f,false);
+    road(xuefuRoad,5.65f,false);road(kejiSouth1stRoad,5.35f,false);
+    road(gangyuanRoad,5.2f,false);road(gaoxinSouth9thRoad,5.5f,false);
+    // Include the lateral lane offset, half-diagonal of the bus and a pedestrian margin.
+    const auto& loops=shuttleLoops();
+    for(const auto* loop:{&loops.fwd,&loops.rev})
+        for(size_t i=1;i<loop->size();++i)reserved.push_back({(*loop)[i-1],(*loop)[i],2.49f});
+    for(const auto& route:routes){
+        reserved.push_back({route.points[0],route.points[0],6.f});
+        const bool bridge=route.points==walk.data()||route.points==newBridgeWalk.data();
+        for(size_t i=1;i<route.count;++i)
+            reserved.push_back({route.points[i-1],route.points[i],bridge?3.5f:2.f});
     }
+    for(const auto& s:navigation::detail::graph().segments)if(!s.bridge)sample(s.a,s.b);
+    const auto outside=[&](Vec3 a,Vec3 b){
+        for(const auto& r:reserved)if(pathsNear(a,b,r.a,r.b,r.gap))return false;
+        return true;
+    };
+    for(Vec3 p:candidates){
+        if(!outside(p,p)||overWater(p,upperShore)||overWater(p,lowerShore))continue;
+        if(std::any_of(walkPoints.begin(),walkPoints.end(),[&](Vec3 q){return length(q-p)<.72f;}))continue;
+        walkPoints.push_back(p);
+    }
+    walkLinks.resize(walkPoints.size());
+    for(int i=0;i<int(walkPoints.size());++i)for(int j=0;j<i;++j){
+        Vec3 a=walkPoints[i],b=walkPoints[j];
+        if(length(b-a)>2.36f||!outside(a,b))continue;
+        bool blocked=false;
+        for(float h:{.38f,.84f,1.32f,1.53f}){
+            Vec3 lift{0,h,0};
+            if(obstacles.staticBlocked(a+lift,b+lift,.32f)){blocked=true;break;}
+        }
+        for(int k=1;!blocked&&k<20;++k){
+            Vec3 p=a+(b-a)*(float(k)/20);
+            blocked=overWater(p,upperShore)||overWater(p,lowerShore);
+        }
+        if(!blocked){walkLinks[i].push_back(j);walkLinks[j].push_back(i);}
+    }
+    placeWalkers();
+}
+
+// Reserve entire segments, so two pedestrians cannot enter the same narrow
+// section from opposite ends or cross between animation frames.
+bool Scene::walkerSegmentFree(int a,int b,const CampusWalker& self) const {
+    Vec3 p=walkPoints[a],q=walkPoints[b];
+    if(!customWalk.empty()&&groundDistance2(customWalk.front(),p,q)<36.f)return false;
+    for(size_t i=1;i<customWalk.size();++i)
+        if(pathsNear(p,q,customWalk[i-1],customWalk[i],2.f))return false;
+    for(const auto& w:campusWalkers)
+        if(&w!=&self && w.from>=0 && pathsNear(p,q,w.path[0],w.path[1],.96f))return false;
+    return true;
+}
+
+void Scene::placeWalkers(){
     std::vector<std::pair<int,int>> starts;
-    for(int i=0;i<int(walkLinks.size());++i)if(walkLinks[i].size()>=3)
-        for(int j:walkLinks[i])starts.emplace_back(i,j);
-    if(starts.empty())throw std::runtime_error("No clear campus junctions");
+    for(int i=0;i<int(walkLinks.size());++i)if(walkLinks[i].size()>=2)
+        for(int j:walkLinks[i])if(walkLinks[j].size()>=2)starts.emplace_back(i,j);
     std::shuffle(starts.begin(),starts.end(),trafficRandom);
-    size_t n=0;
     for(auto& w:campusWalkers)if(!w.runner){
-        const auto [a,b]=starts[n++%starts.size()];
+        if(w.from>=0&&walkerSegmentFree(w.from,w.to,w))continue;
+        while(!starts.empty()&&!walkerSegmentFree(starts.back().first,starts.back().second,w))starts.pop_back();
+        if(starts.empty())throw std::runtime_error("Insufficient clear pedestrian paths");
+        const auto [a,b]=starts.back();starts.pop_back();
         w.from=a;w.to=b;
-        w.path={graph.points[a],graph.points[b]};
+        w.path={walkPoints[a],walkPoints[b]};
         w.length=length(w.path[1]-w.path[0]);
         w.dist=w.length*std::uniform_real_distribution<float>(.1f,.9f)(trafficRandom);
     }
@@ -686,17 +768,20 @@ void Scene::updateExhibits(float dt) {
         for(auto& w : campusWalkers) {
             w.dist+=w.speed*dt;
             if(w.runner)w.dist=std::fmod(w.dist,w.length);
-            else while(w.dist>=w.length){
+            else while(w.dist>=w.length && w.length>1e-3f){
                 w.dist-=w.length;
-                const auto& exits=walkLinks[w.to];
-                int next=exits.front();
-                if(exits.size()>1){
-                    const auto index=std::uniform_int_distribution<size_t>(0,exits.size()-2)(trafficRandom);
-                    next=exits[index]==w.from?exits.back():exits[index];
+                int next=w.from;
+                float best=-10.f;
+                const Vec3 heading=normalize(w.path[1]-w.path[0]);
+                for(int j:walkLinks[w.to]){
+                    if(j==w.from||!walkerSegmentFree(w.to,j,w))continue;
+                    float score=dot(heading,normalize(walkPoints[j]-w.path[1]))+
+                                std::uniform_real_distribution<float>(0.f,1.25f)(trafficRandom);
+                    if(score>best){best=score;next=j;}
                 }
                 w.from=w.to; w.to=next;
                 w.path[0]=w.path[1];
-                w.path[1]=navigation::detail::graph().points[next];
+                w.path[1]=walkPoints[next];
                 w.length=length(w.path[1]-w.path[0]);
             }
             w.phase=std::fmod(w.phase+w.speed*dt*(w.runner?3.3f:4.2f),2.f*pi);
@@ -739,7 +824,7 @@ void Scene::updateExhibits(float dt) {
                         if(load<best){best=load;next=k;}
                     }
                     if(next<0){v.arc=lane.length;continue;}
-                    v.arc-=lane.length;
+                    v.arc=std::min(v.arc-lane.length,std::max(0.f,trafficRoutes[next].length-.1f));
                     v.route=next;
                     v.speed=std::uniform_real_distribution<float>(7.7f,10.8f)(trafficRandom);
                 }

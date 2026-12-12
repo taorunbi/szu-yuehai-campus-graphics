@@ -352,7 +352,7 @@ struct Orbit {
 class App {
 public:
     Window window;
-    explicit App(std::filesystem::path location) : root(std::move(location)),scene(root/"assets"/"characters") { orbit.preset(Action::Overview); }
+    explicit App(std::filesystem::path location) : root(std::move(location)),scene(root/"assets"/"characters",true) { orbit.preset(Action::Overview); }
     ~App(){if(timeQueries[0])gl.DeleteQueries(4,timeQueries.data());}
     void init(HWND hwnd) {
         const HINSTANCE module=GetModuleHandleW(nullptr);
@@ -364,6 +364,9 @@ public:
         window.open(hwnd);
         renderer.init(root,scene);
         obstacles.rebuild(scene);
+        scene.prepareTraffic(&obstacles);
+        scene.compose();
+        obstacles.sync(scene);
         hud.init(root);
         if(frameTrace.file){
             gl.GenQueries(4,timeQueries.data());DEVMODEW display{};display.dmSize=sizeof(display);EnumDisplaySettingsW(nullptr,ENUM_CURRENT_SETTINGS,&display);

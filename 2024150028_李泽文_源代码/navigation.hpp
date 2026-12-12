@@ -119,7 +119,7 @@ inline Graph makeGraph() {
     g.road({{1926,2910},{1960,2835},{1985,2750}},1);
     // Northern gate and sports precinct access, following open peripheral
     // alleys rather than using the surrounding main-road carriageways.
-    g.road({{701,468},{747,550},{800,700},{800,1000},{850,1175},{982,1314}},0);
+    g.road({gateLizhi,{747,550},{800,700},{800,1000},{850,1175},{982,1314}},0);
     g.road({gateLixin,{1710,550},{1710,800},{1699,945}},0);
     g.road({{1433,796},{1360,830},{1280,835},{1275,795}},0);
     g.road({{1358,654},{1320,650},{1220,680}},0);
@@ -173,7 +173,7 @@ inline Graph makeGraph() {
     // Index-aligned outdoor approach hints. Each is projected onto its own
     // bank's authored edges and splits that edge exactly; no shortcut is added.
     const std::array<Vec2,62> hints={{
-        gateLide,{718,2955},{701,468},{1182,338},gateLixin,gateLiyan,
+        gateLide,{718,2955},gateLizhi,{1182,338},gateLixin,gateLiyan,
         {1107,1641},{1187,1730},{1307,1818},{1080,1240},{1335,1025},
         {1705,800},{1310,450},{800,900},{730,1650},{819,1792},{1420,985},
         {1563,1305},{880,2230},{834,2350},{998,2737},{1485,2500},{1725,1749},

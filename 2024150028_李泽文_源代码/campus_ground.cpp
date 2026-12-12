@@ -124,7 +124,7 @@ void Scene::buildGround() {
     }
     // 校门接驳外围道路的清晰入口车行道（标高 0.029 低于内外车行道、高于校地草坪，零深度冲突零出头）。
     strip(streets,"立德门入口",mapped({{445,1883},{539,1852},{582,1852},{682,1820}},.029f),3.35f,Concrete);
-    strip(streets,"立志门入口",mapped({{631,454},{701,468},{747,550}},.029f),2.45f,Concrete);
+    strip(streets,"立志门入口",mapped({{631,454},gateLizhi,{747,550}},.029f),2.45f,Concrete);
     strip(streets,"立功门入口",mapped({{1131,178},{1159,258},{1182,338}},.029f),3.10f,Concrete);
     strip(streets,"立心门入口",mapped({{1713,478},{1855,445}},.029f),2.65f,Concrete);
     strip(streets,"立业门入口",mapped({{626,3040},{718,2955}},.029f),2.95f,Concrete);

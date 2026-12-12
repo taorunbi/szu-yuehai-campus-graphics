@@ -190,7 +190,7 @@ Mat4 signPose(Vec3 at,float width,float height,float yaw) {
     return translation(at)*rotationY(yaw)*rotationX(pi*.5f)*scaling({width,1,height});
 }
 
-Scene::Scene(const std::filesystem::path&characterDirectory) : shapes(ShapeCount) {
+Scene::Scene(const std::filesystem::path&characterDirectory,bool deferTraffic) : shapes(ShapeCount) {
     shapes[Cube]=boxMesh();
     face(shapes[GroundQuad],{},{1,0,0},{0,0,-1});
     shapes[Cylinder]=columnMesh(.5f);
@@ -220,8 +220,7 @@ Scene::Scene(const std::filesystem::path&characterDirectory) : shapes(ShapeCount
     reset();
     bakeStatic();
     compose();
-    prepareTraffic();
-    compose();
+    if(!deferTraffic){ prepareTraffic(); compose(); }
 }
 
 int Scene::customMaterial(unsigned color,float rough,float metal,float emission) {
@@ -440,6 +439,7 @@ bool Scene::selectCustomRoute(std::vector<Vec3> points) {
         total+=edge;
     }
     customWalk=std::move(points);
+    placeWalkers();
     routeLength=total;
     restartWalk();
     return true;

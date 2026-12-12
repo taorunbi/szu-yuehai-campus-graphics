@@ -7,18 +7,21 @@
 #include <map>
 using namespace campus;
 int main(int argc,char**argv){
- Scene s(argc>1?std::filesystem::u8path(argv[1]):std::filesystem::path{});CameraObstacles q;q.rebuild(s);
+ Scene s(argc>1?std::filesystem::u8path(argv[1]):std::filesystem::path{},true);CameraObstacles q;q.rebuild(s);
+ s.prepareTraffic(&q);s.compose();q.sync(s);
  std::cout<<"Occluder triangles "<<q.triangleCount()<<" mobile "<<q.movingTriangleCount()<<" nodes "<<s.nodes.size()<<"\n";
  std::map<int,int> counts;for(auto&n:s.nodes)if(n.moving&&n.geometry>=0&&std::find(s.dynamicShapes.begin(),s.dynamicShapes.end(),n.geometry)==s.dynamicShapes.end())counts[n.material]+=int(s.shapes[n.geometry].size()/3);
  for(auto p:counts)if(p.second>2000)std::cout<<"moving material "<<p.first<<" triangles "<<p.second<<"\n";
  std::ofstream csv("../../../.work/campus-safety.csv");csv<<"route,frame,progress,blocked,cuts,eye_x,eye_y,eye_z,root_x,root_y,root_z,query_ms\n";
  int failures=0,count=0;double total=0,max=0;
- std::vector<const Node*> runners;
+ std::vector<const Node*> runners,walkers,shuttleNodes;
+ float minGuide=1e6f,minStart=1e6f,minBus=1e6f,minPeople=1e6f;
+
  int buses=0,students=0,ballSites=0;
  for(const auto& n:s.nodes){
   if(n.name=="田径场跑者")runners.push_back(&n);
-  if(n.name=="荔园小巴")++buses;
-  if(n.name=="校园行人")++students;
+  if(n.name=="荔园小巴"){++buses;shuttleNodes.push_back(&n);}
+  if(n.name=="校园行人"){++students;walkers.push_back(&n);}
   if(n.name=="上文山湖拱桥"||n.name.find("候车亭")!=std::string::npos)++failures;
  }
  for(const auto& site:landmarks)if(site.exhibit==Exhibit::Ball){
@@ -36,6 +39,17 @@ int main(int argc,char**argv){
   if(!running&&!bridge)continue;
   s.selectRoute(static_cast<plan::Route>(route));CinematicCamera c;c.enter();c.toggle();int blocked=0; float peak=0; Vec3 lastEye{}; int fronts=0,sides=0;
   for(int i=0;i<7200;++i){s.update(dt,1,0,running);s.compose();
+   const auto horizontal=[](Vec3 a,Vec3 b){Vec3 d=a-b;d.y=0;return length(d);};
+   const Vec3 guide=s.guidePosition();
+   for(size_t k=0;k<walkers.size();++k){
+    const Vec3 p=transformPoint(walkers[k]->local,{});
+    const float gap=horizontal(p,guide);
+    minGuide=std::min(minGuide,gap);
+    if(bridge&&gap<3.f)++failures;
+    minStart=std::min(minStart,horizontal(p,plan::routes[route].points[0]));
+    for(auto* bus:shuttleNodes)minBus=std::min(minBus,horizontal(p,transformPoint(bus->local,{})));
+    for(size_t j=0;j<k;++j)minPeople=std::min(minPeople,horizontal(p,transformPoint(walkers[j]->local,{})));
+   }
    for(const auto* runner:runners){
     const Vec3 p=transformPoint(toField*runner->local,{});
     const float dz=std::max(0.f,std::abs(p.z)-5.3f);
@@ -71,10 +85,12 @@ int main(int argc,char**argv){
    else if(!q.safe(c.camera(),r,1.6f)){std::cout<<"UNSAFE final camera\n";++failures;}
    if(s.guideProgress()>=1)break;
   }
-  if(s.guideProgress()<.9999f || (bridge && (peak>.32f || fronts<30 || sides<10)))++failures;
+  if(s.guideProgress()<.9999f || peak>.32f || (bridge && (fronts<30 || sides<10)))++failures;
   std::cout<<(running?"Run ":"Walk ");
   failures+=blocked;std::cout<<"Route "<<route<<" blocked "<<blocked<<" cuts "<<c.cuts<<" peak "<<peak<<" fronts "<<fronts<<" sides "<<sides<<"\n";
  }
+ std::cout<<"Pedestrian gaps: guide "<<minGuide<<" start "<<minStart<<" shuttle "<<minBus<<" peers "<<minPeople<<"\n";
+ if(minGuide<1.45f||minStart<5.99f||minBus<1.9f||minPeople<.95f)++failures;
  std::cout<<"Gate clearance "<<gateClearance<<" vehicles "<<vehicles.size()<<"\n";
  std::cout<<"nearest city car to Zhiyuan="<<nearestCar<<"\n";
  if(vehicles.empty()||gateClearance<6.f||nearestCar>12.f)++failures;

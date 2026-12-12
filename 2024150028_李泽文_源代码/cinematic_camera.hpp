@@ -528,12 +528,12 @@ public:
    for(float scale:{.95f,.86f,.75f,.62f,.50f}){
     const float tryDist=std::max(minFit,nextDist*scale);
     Camera trial=make(nextAz,tryDist,tryPitch,nextFov);
-    if(q.safe(trial,root,aspect)&&!q.blocked(value.eye,trial.eye,.14f)){
+    if(length(trial.eye-value.eye)<=.28f&&q.safe(trial,root,aspect)&&!q.blocked(value.eye,trial.eye,.14f)){
      float chosenDist=tryDist;
      Camera chosenCam=trial;
      const float midDist=(tryDist+nextDist)*.5f;
      Camera mid=make(nextAz,midDist,tryPitch,nextFov);
-     if(q.safe(mid,root,aspect)&&!q.blocked(value.eye,mid.eye,.14f)){chosenDist=midDist;chosenCam=mid;}
+     if(length(mid.eye-value.eye)<=.28f&&q.safe(mid,root,aspect)&&!q.blocked(value.eye,mid.eye,.14f)){chosenDist=midDist;chosenCam=mid;}
      value=chosenCam;
      rigAz=nextAz;rigAzVel=nextAzVel*.5f;
      rigDist=chosenDist;rigDistVel=0;
@@ -564,7 +564,7 @@ public:
    }
    std::sort(locals.begin(),locals.end(),[](const LocalTrial&a,const LocalTrial&b){return a.score<b.score;});
    for(const auto&lt:locals){
-    if(q.safe(lt.cam,root,aspect)&&!q.blocked(value.eye,lt.cam.eye,.14f)){
+    if(length(lt.cam.eye-value.eye)<=.28f&&q.safe(lt.cam,root,aspect)&&!q.blocked(value.eye,lt.cam.eye,.14f)){
      value=lt.cam;
      rigAz=lt.az;rigAzVel=0;
      rigDist=lt.dist;rigDistVel=0;

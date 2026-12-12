@@ -104,7 +104,8 @@ public:
     std::vector<DrawItem> drawItems;
     const std::vector<DrawItem>& cameraStaticItems() const { return staticDraws; }
 
-    explicit Scene(const std::filesystem::path&characterDirectory={});
+    explicit Scene(const std::filesystem::path&characterDirectory={},bool deferTraffic=false);
+    void prepareTraffic(const class CameraObstacles* sharedObstacles=nullptr);
     std::vector<int> dynamicShapes;
     void update(float dt,int walkDirection,int ringDirection,bool running=false);
     void compose();
@@ -187,7 +188,9 @@ private:
         int from=-1, to=-1;
         bool runner=false;
     };
-    void prepareTraffic();
+    void placeWalkers();
+    bool walkerSegmentFree(int a,int b,const CampusWalker& self) const;
+    std::vector<Vec3> walkPoints;
     std::mt19937 trafficRandom{std::random_device{}()};
     std::vector<std::vector<int>> walkLinks;
     std::vector<CampusWalker> campusWalkers;

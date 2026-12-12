@@ -5,7 +5,7 @@ namespace campus::plan {
 
 // 按深圳大学 2023 年粤海校园图提取入口、楼群和运动场地的示意锚点。
 // 和 campus_plan.hpp 共用同一个像素坐标系及世界变换。
-inline constexpr Vec2 gateLizhi{701,468};
+inline constexpr Vec2 gateLizhi{716,496};
 inline constexpr Vec2 gateLigong{1182,338};
 // 按用户标注图校正：田径场外侧，门柱连线与红框长边一致。
 inline constexpr Vec2 gateLixin{1713,478};
@@ -21,7 +21,7 @@ inline constexpr Vec2 gateZhiheng{2372,2808};
 inline constexpr Vec2 gateZhihe{1824,2735};
 
 // 用入口外侧的一点确定门牌正面，也可用于布置近景相机。
-inline constexpr Vec2 gateLizhiApproach{669,426};
+inline constexpr Vec2 gateLizhiApproach{684,454};
 inline constexpr Vec2 gateLigongApproach{1110,214};
 // 门柱连线顺着标注框长边，与相邻田径场长边基本平行。
 inline constexpr Vec2 gateLixinApproach{1758,455};
