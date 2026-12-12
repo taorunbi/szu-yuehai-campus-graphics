@@ -149,10 +149,19 @@ def build(role,gender,clothes,hair):
                 color=np.array(pbr.get('baseColorFactor',[1,1,1,1])[:3])**(1/2.2)
                 if filename.startswith('clothing_'):
                     if role=='guide_dress'and 'dress'in filename:color=np.array([.83,.76,.94])
-                    elif 'tshirt'in filename:color=np.array([.69,.14,.21]if gender=='male'else[.18,.40,.68])
+                    elif 'hoodie'in filename:color=np.array([.24,.36,.52])
+                    elif 'jacket'in filename:color=np.array([.58,.46,.34])
+                    elif 'shirt'in filename and 'tshirt' not in filename:color=np.array([.74,.84,.92])
+                    elif 'skirt'in filename:color=np.array([.26,.28,.38])
+                    elif 'boots'in filename:color=np.array([.22,.17,.14])
+                    elif 'tshirt'in filename:
+                        if role=='student_jacket_f':color=np.array([.92,.91,.88])
+                        elif role=='student_skirt_f':color=np.array([.88,.58,.52])
+                        else:color=np.array([.69,.14,.21]if gender=='male'else[.18,.40,.68])
                     elif role=='dancer':color=np.array([.18,.16,.26])
                     elif role.startswith('swimmer'):color=np.array([.08,.22,.45]if gender=='male'else[.43,.12,.30])
                     elif 'shorts'in filename:color=np.array([.16,.19,.25])
+                    elif 'jeans'in filename:color=np.array([.22,.30,.44])
                 if flags==2:color=np.array([.10,.065,.045]if gender=='male'else[.065,.042,.035])
                 alpha=mat.get('alphaMode')in ['MASK','BLEND']and mat.get('name')!='Cornea'
                 if mat.get('name')=='Cornea':continue # avoid opaque cornea in the simple forward material pipeline
@@ -199,12 +208,18 @@ def main():
                  ('athlete_female','female',['tshirt','shorts','shoes'],'ponytail01'),
                  ('dancer','female',['tshirt','jeans','shoes'],'ponytail01'),
                  ('swimmer_male','male',['briefs'],'short04'),
-                 ('swimmer_female','female',['panties','bra'],'ponytail01')]:build(*args)
+                 ('swimmer_female','female',['panties','bra'],'ponytail01'),
+                 ('student_hoodie_m','male',['hoodie','jeans','shoes'],'short02'),
+                 ('student_jacket_f','female',['jacket','tshirt','jeans','boots'],'bob02'),
+                 ('student_shirt_m','male',['shirt','jeans','shoes'],'short04'),
+                 ('student_skirt_f','female',['tshirt','skirt','shoes'],'braid01')]:build(*args)
     manifest={f.name:hashlib.sha256(f.read_bytes()).hexdigest()for f in SRC.iterdir()if f.is_file()}
     (DEST/'source-sha256.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     motion=SRC/'locomotion/UAL1_Standard.glb'
     if motion.exists():
         from retarget_locomotion import bake
-        bake(DEST/'guide_dress.skin',motion)
+        for target in ['guide_dress','athlete_male','athlete_female','dancer',
+                       'student_hoodie_m','student_jacket_f','student_shirt_m','student_skirt_f']:
+            bake(DEST/(target+'.skin'),motion)
 
 if __name__=='__main__':main()

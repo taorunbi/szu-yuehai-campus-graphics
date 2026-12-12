@@ -16,6 +16,12 @@ void main() {
         color = texture(uText,vUv)*uColor;
         return;
     }
+    if (uDrawText == 3) {
+        float d = texture(uText,vUv).r;
+        float shade = 0.14 + 0.86 * pow(clamp(1.0 - d, 0.0, 1.0), 0.55);
+        color = vec4(vec3(shade * 0.92, shade * 0.97, shade), uColor.a);
+        return;
+    }
     vec2 q = abs((vUv-.5)*uRectSize) - (uRectSize*.5-uRadius);
     float edge = length(max(q,0.0)) + min(max(q.x,q.y),0.0) - uRadius;
     color = vec4(uColor.rgb, uColor.a * (1.0-smoothstep(-.8,.55,edge)));

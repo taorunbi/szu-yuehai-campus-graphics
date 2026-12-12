@@ -491,11 +491,14 @@ void Renderer::viewPass(const Scene& scene,const Camera& camera,const Mat4& ligh
 
 void Renderer::render(const Scene& scene,const Camera& camera,int w,int h,float time,float evening,
                       bool openBridge,const RenderConfig& config) {
+    if(w<=0 || h<=0) return;
     // Skin once per frame; every rendering pass uses this same deformed mesh.
     for(int id:scene.dynamicShapes){
         const auto&vertices=scene.shapes[id];auto&mesh=meshes[id];
+        if(!mesh.buffer) continue;
         gl.BindBuffer(ArrayBuffer,mesh.buffer);
         gl.BufferData(ArrayBuffer,std::ptrdiff_t(vertices.size()*sizeof(Vertex)),vertices.data(),StreamDraw);
+        mesh.count=GLsizei(vertices.size());
         mesh.bounds=meshBounds(vertices);
     }
     const QualityProfile profile=highQuality;
@@ -506,7 +509,13 @@ void Renderer::render(const Scene& scene,const Camera& camera,int w,int h,float 
     frameStats={};
     frameStats.shadowSize=config.shadows ? shadowSide : 0;
     frameStats.samples=screenSamples;
-    const Vec3 sun=normalize(Vec3{-.49f,.76f,.55f}*(1-evening)+Vec3{-.71f,.26f,.39f}*evening);
+    // 连续昼夜太阳轨迹（06:00 东升 → 12:30 高悬 → 19:00 西落 → 蓝调月光），实时驱动阴影方向与天空色温。
+    const float dayFrac=std::clamp((config.timeOfDay-6.0f)/13.0f,0.f,1.f);
+    const float sunAz=radians(-72.f+148.f*dayFrac);
+    const float sunEl=radians(14.f+54.f*std::sin(pi*dayFrac));
+    const Vec3 daySun=normalize({std::sin(sunAz)*std::cos(sunEl),std::sin(sunEl),std::cos(sunAz)*std::cos(sunEl)});
+    const Vec3 nightMoon=normalize({-.71f,.28f,.39f});
+    const Vec3 sun=normalize(daySun*(1.f-evening)+nightMoon*evening);
     const Mat4 light=shadowProjection(camera,sun,shadowSide);
     const float aspect=float(w)/h;
     const ViewFrustum visible(perspective(camera.fov,aspect,camera.nearPlane(),Camera::farPlane)*camera.view());

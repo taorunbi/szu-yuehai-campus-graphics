@@ -266,13 +266,13 @@ void Hud::render(int w,int h,const HudState& state) {
         text(margin+13*s,margin+(row+31)*s,state.routeStops.empty() ? plan::path(state.route).stops : state.routeStops,int(12.8f*s),quiet);
     }
 
-    // F3 计算机图形学实时渲染与交互对比面板（支持现场切换 PBR/Blinn-Phong、软阴影、水反射、风摆与线框）。
+    // F3 计算机图形学实时渲染与交互对比面板（含连续昼夜时间轴 + 阴影图/水反射实时画中画预览）。
     if(state.showDebug && state.renderer) {
         const auto& st=state.renderer->stats();
         const auto& cfg=state.renderConfig;
         const float topY=margin+(state.exploring ? (state.focus==Action::Walk ? 258.f : 193.f) :
                                  (state.focus==Action::Walk ? 171.f : 106.f))*s;
-        block({margin,topY,392*s,252*s},rgba(0x231a21,.92f),9*s);
+        block({margin,topY,392*s,290*s},rgba(0x231a21,.92f),9*s);
         text(margin+13*s,topY+9*s,L"F3 图形学实时渲染信息与对比面板",int(14.5f*s),bright,true);
         const double nowSec=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         if(debugSnapshotTime<0 || nowSec-debugSnapshotTime>=0.25) {
@@ -280,9 +280,11 @@ void Hud::render(int w,int h,const HudState& state) {
             debugFps=int(std::round(state.fps));
             debugFrameMs=state.frameMs;
         }
+        const int hour=int(state.timeOfDay);
+        const int minute=int(std::round((state.timeOfDay-float(hour))*60.f))%60;
         wchar_t fpsLine[96];
-        std::swprintf(fpsLine,96,L"帧率: %d FPS (%.1f ms)  ·  MSAA %dx",
-                      debugFps,debugFrameMs,st.samples);
+        std::swprintf(fpsLine,96,L"帧率: %d FPS (%.1f ms) · MSAA %dx · %02d:%02d",
+                      debugFps,debugFrameMs,st.samples,hour,minute);
         const std::wstring shadowLine=cfg.shadows
             ? L"阴影图: "+std::to_wstring(st.shadowSize)+L"² (绘 "+std::to_wstring(st.shadowDrawn)+L" / 剔 "+std::to_wstring(st.shadowCulled)+L")"
             : L"阴影图: 已关闭（点击下方按钮实时恢复）";
@@ -306,7 +308,7 @@ void Hud::render(int w,int h,const HudState& state) {
         block({margin+13*s,topY+164*s,366*s,1*s},paleLine);
         auto togglePill=[&](Rect r,const wchar_t* label,Action act,bool active) {
             block(r,active ? rgba(0x366d62,.96f) : rgba(0x473842,.95f),6*s);
-            text(r.x+8*s,r.y+6*s,label,int(11.6f*s),active ? white : rgba(0xdfd5dc),active);
+            text(r.x+8*s,r.y+6*s,label,int(11.4f*s),active ? white : rgba(0xdfd5dc),active);
             buttons.push_back({r,{act}});
         };
         togglePill({margin+13*s,topY+172*s,179*s,30*s},
@@ -319,13 +321,38 @@ void Hud::render(int w,int h,const HudState& state) {
                    cfg.wind ? L"风摆: 开" : L"风摆: 关",Action::ToggleWind,cfg.wind);
         togglePill({margin+263*s,topY+210*s,116*s,30*s},
                    cfg.wireframe ? L"线框F4: 开" : L"线框F4: 关",Action::ToggleWireframe,cfg.wireframe);
+        togglePill({margin+13*s,topY+248*s,76*s,30*s},L"[ -1h",Action::TimeEarlier,false);
+        togglePill({margin+95*s,topY+248*s,116*s,30*s},
+                   state.autoTime ? L"昼夜流逝: 开" : L"昼夜流逝: 关",Action::ToggleAutoTime,state.autoTime);
+        togglePill({margin+217*s,topY+248*s,76*s,30*s},L"] +1h",Action::TimeLater,false);
+        togglePill({margin+299*s,topY+248*s,80*s,30*s},
+                   cfg.showPip ? L"画中画:开" : L"画中画:关",Action::TogglePip,cfg.showPip);
+
+        // 阴影深度图 & 水面平面反射通道实时画中画预览（PiP）
+        if(cfg.showPip) {
+            const float pipY=topY+298*s, pipW=192*s, pipH=124*s;
+            block({margin,pipY,pipW,pipH},rgba(0x231a21,.92f),8*s);
+            text(margin+8*s,pipY+5*s,L"阴影深度图 (Shadow Map)",int(10.5f*s),bright,true);
+            if(cfg.shadows && state.renderer->shadowMapTexture())
+                quad({margin+7*s,pipY+24*s,pipW-14*s,pipH-31*s},rgba(0xffffff),0,state.renderer->shadowMapTexture(),3);
+            else
+                text(margin+26*s,pipY+62*s,L"阴影通道已关闭",int(11.f*s),rgba(0xc8bec5));
+
+            const float rx=margin+200*s;
+            block({rx,pipY,pipW,pipH},rgba(0x231a21,.92f),8*s);
+            text(rx+8*s,pipY+5*s,L"水面反射通道 (Mirror)",int(10.5f*s),bright,true);
+            if(cfg.reflection && st.reflectionWidth>0 && state.renderer->mirrorMapTexture())
+                quad({rx+7*s,pipY+24*s,pipW-14*s,pipH-31*s},rgba(0xffffff),0,state.renderer->mirrorMapTexture(),2);
+            else
+                text(rx+22*s,pipY+62*s,cfg.reflection ? L"当前视野无水面（已跳过）" : L"水反射通道已关闭",int(10.5f*s),rgba(0xc8bec5));
+        }
     }
 
     const float bottom=h-margin-53*s;
-    block({margin,bottom,445*s,53*s},cream,11*s);
-    const Action views[]={Action::Overview,Action::North,Action::South,Action::Walk};
-    const wchar_t* names[]={L"全校总览",L"天人广场",L"沧海南区",L"步行跟随"};
-    for(int i=0;i<4;++i) {
+    block({margin,bottom,554*s,53*s},cream,11*s);
+    const Action views[]={Action::Overview,Action::North,Action::South,Action::Walk,Action::ShuttleRide};
+    const wchar_t* names[]={L"全校总览",L"天人广场",L"沧海南区",L"步行跟随",L"乘小巴"};
+    for(int i=0;i<5;++i) {
         const Rect r{margin+(6+i*109)*s,bottom+6*s,106*s,41*s};
         const bool checked=state.focus==views[i];
         if(checked) block(r,deep,6*s);
@@ -334,7 +361,16 @@ void Hud::render(int w,int h,const HudState& state) {
         buttons.push_back({r,{views[i]}});
     }
 
-    if(state.focus==Action::Walk) {
+    if(state.focus==Action::ShuttleRide) {
+        const Rect card{w-margin-308*s,h-margin-140*s,308*s,140*s};
+        block(card,deep,10*s);
+        const std::wstring dirText=state.shuttleIndex<3 ? L"顺时针环线" : L"逆时针环线";
+        text(card.x+14*s,card.y+10*s,L"荔园小巴 #"+std::to_wstring(state.shuttleIndex+1)+L"  ·  "+dirText,int(16*s),white,true);
+        text(card.x+14*s,card.y+36*s,L"立德门 ↔ 立功门环岛 ↔ 荔山 ↔ 立言门",int(12.2f*s),rgba(0xe5ded6));
+        labelButton({card.x+13*s,card.y+66*s,136*s,36*s},L"Tab 换乘小巴",Action::NextShuttle);
+        labelButton({card.x+157*s,card.y+66*s,138*s,36*s},state.shuttleCabinPov ? L"K 切车外跟拍" : L"K 切客舱视角",Action::ShuttlePov);
+        text(card.x+14*s,card.y+110*s,L"左键拖动可自由环顾四周 · 1-4 退出乘车",int(11.5f*s),bright);
+    } else if(state.focus==Action::Walk) {
         const Rect meter{w-margin-292*s,h-margin-192*s,292*s,192*s};
         block(meter,deep,10*s);
         text(meter.x+13*s,meter.y+8*s,L"W/S 行走 · Shift 跑步",int(15*s),white);
@@ -345,7 +381,8 @@ void Hud::render(int w,int h,const HudState& state) {
         labelButton({meter.x+121*s,meter.y+55*s,158*s,36*s},state.autoWalk ? L"空格 暂停" : L"空格 自动走",Action::AutoWalk);
         labelButton({meter.x+12*s,meter.y+98*s,127*s,36*s},state.cinema ? L"C 结束巡游" : L"C 电影巡游",Action::Cinema,state.cinema);
         const wchar_t* angles[]={L"侧前方",L"正面",L"侧面",L"背后"};
-        const std::wstring label=state.cameraBlocked?L"取景受阻":state.cameraManual?L"K 恢复跟拍":L"K "+std::wstring(angles[state.cameraAngle%4]);
+        const int angleIdx=(state.cameraAngle%4+4)%4;
+        const std::wstring label=state.cameraBlocked?L"取景受阻":state.cameraManual?L"K 恢复跟拍":L"K "+std::wstring(angles[angleIdx]);
         labelButton({meter.x+147*s,meter.y+98*s,132*s,36*s},label.c_str(),Action::CameraAngle);
         labelButton({meter.x+12*s,meter.y+142*s,267*s,36*s},L"回到起点  ·  Home",Action::RestartWalk);
     } else if(state.exhibit==Exhibit::SoftSports) {
@@ -362,7 +399,7 @@ void Hud::render(int w,int h,const HudState& state) {
         const wchar_t* keys[]={L"外观",L"1F",L"2F",L"3F"};
         block(card,cream,10*s);
         text(card.x+14*s,card.y+9*s,L"至柔馆",int(22*s),ink,true);
-        text(card.x+104*s,card.y+16*s,rooms[state.softFloor],int(16*s),copper,true);
+        text(card.x+104*s,card.y+16*s,rooms[std::clamp(state.softFloor,0,3)],int(16*s),copper,true);
         for(int floor=0;floor<=3;++floor) {
             labelButton({card.x+(13+84*floor)*s,card.y+47*s,76*s,35*s},keys[floor],
                         Action::SoftFloor,floor==state.softFloor);
@@ -371,7 +408,7 @@ void Hud::render(int w,int h,const HudState& state) {
         labelButton({card.x+13*s,card.y+96*s,150*s,39*s},
                     state.softPlaying ? L"V 暂停演示" : L"V 播放演示",Action::PlayMotion,true);
         text(card.x+190*s,card.y+106*s,L"F 切换楼层",int(14*s),quiet);
-    } else if(isSwimming(state.exhibit)) {
+    } else if(isSwimming(state.exhibit) && state.destination>=0 && state.destination<int(landmarks.size())) {
         const Landmark& place=landmarks[state.destination];
         const Rect card{w-margin-367*s,h-margin-151*s,367*s,151*s};
         block(card,cream,10*s);

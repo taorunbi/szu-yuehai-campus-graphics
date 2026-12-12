@@ -159,11 +159,13 @@ vec3 materialNormal(vec3 n, float distanceToEye) {
 // 展廊展项灯、图书馆门厅灯与全校蓝调路灯照明。
 vec3 smallLights(vec3 n) {
     vec3 gap = uGalleryPosition - vWorld;
-    float galFace = max(dot(n, normalize(gap)), 0.0);
-    vec3 gallery = vec3(1.05, 0.64, 0.28) * uGallery * exp(-0.14 * dot(gap, gap)) * max(0.16, clamp(gap.y + 0.35, 0.0, 1.0)) * (0.15 + 0.85 * galFace);
+    float gap2 = dot(gap, gap);
+    float galFace = max(dot(n, gap * inversesqrt(max(gap2, 1e-4))), 0.0);
+    vec3 gallery = vec3(1.05, 0.64, 0.28) * uGallery * exp(-0.14 * gap2) * max(0.16, clamp(gap.y + 0.35, 0.0, 1.0)) * (0.15 + 0.85 * galFace);
     vec3 lobbyDelta = uLobbyLightPosition - vWorld;
-    float lobFace = max(dot(n, normalize(lobbyDelta)), 0.0);
-    vec3 lobby = vec3(1.0, 0.87, 0.66) * 0.72 * exp(-0.085 * dot(lobbyDelta, lobbyDelta)) * clamp(lobbyDelta.y, 0.12, 1.0) * (0.15 + 0.85 * lobFace);
+    float lob2 = dot(lobbyDelta, lobbyDelta);
+    float lobFace = max(dot(n, lobbyDelta * inversesqrt(max(lob2, 1e-4))), 0.0);
+    vec3 lobby = vec3(1.0, 0.87, 0.66) * 0.72 * exp(-0.085 * lob2) * clamp(lobbyDelta.y, 0.12, 1.0) * (0.15 + 0.85 * lobFace);
     if (uEvening < 0.001) return gallery + lobby;
 
     // 覆盖天人广场、图书馆、档案馆、文山湖、白石路、召南桥、致艺楼、桑田广场、致理楼与南区宿舍的 14 组暖光路灯。
@@ -206,7 +208,7 @@ void main() {
     if (vWorld.y < uCutY) discard;
 
     vec3 n = normalize(vNormal);
-    if (uSurface == 1 && !gl_FrontFacing) n = -n;
+    if ((uSurface == 1 || uToon == 1) && !gl_FrontFacing) n = -n;
     vec3 toEye = uEye - vWorld;
     float distanceToEye = length(toEye);
     vec3 view = toEye / max(distanceToEye, 0.0001);
@@ -256,8 +258,10 @@ void main() {
         vec3 waterBody = mix(deepWater * 1.18, vec3(0.025, 0.065, 0.115), uEvening);
         waterBody *= (0.72 + 0.28 * visibility);
 
-        vec3 halfVec = normalize(uSun + view);
-        float sparkle = pow(max(dot(wn, halfVec), 0.0), 140.0) * visibility;
+        vec3 wHv = uSun + view;
+        float wHv2 = dot(wHv, wHv);
+        vec3 halfVec = (wHv2 > 1e-6) ? wHv * inversesqrt(wHv2) : wn;
+        float sparkle = pow(max(dot(wn, halfVec), 1e-6), 140.0) * visibility;
         float reflectBlend = (uUseMirror == 1) ? clamp(0.32 + 0.62 * fresnel, 0.0, 0.92)
                                                : clamp(0.14 + 0.35 * fresnel, 0.0, 0.55);
         vec3 waterLinear = mix(waterBody, reflected, reflectBlend)
@@ -302,21 +306,32 @@ void main() {
 
     float roughness = clamp(uMaterial.x, 0.08, 0.98);
     float metallic  = clamp(uMaterial.y, 0.0, 1.0);
-    vec3 halfVec = normalize(view + uSun);
+    vec3 hvRaw = view + uSun;
+    float hv2 = dot(hvRaw, hvRaw);
+    vec3 halfVec = (hv2 > 1e-6) ? hvRaw * inversesqrt(hv2) : n;
     float ndh = max(dot(n, halfVec), 0.0);
     float hdv = max(dot(halfVec, view), 0.0);
 
-    // 3. 薄透明玻璃（入口门扇、中庭栏板等）。
+    // 3. 薄透明玻璃（入口门扇、中庭栏板，以及低雾度高透亮小巴前挡风玻璃）。
     if (uSurface == 1) {
-        float fresnel = 0.06 + 0.94 * pow(1.0 - ndv, 4.0);
         vec3 reflDir = reflect(-view, n);
         vec3 envRefl = sampleSkyEnv(reflDir, horizonLinear, zenithLinear);
+        float aerialGlass = smoothstep(235.0, 580.0, distanceToEye);
+        if (uMaterial.w < 0.15) {
+            float fresnel = 0.02 + 0.30 * pow(1.0 - ndv, 4.0);
+            float spec = distributionGGX(ndh, 0.08) * geometrySmith(ndv, ndl, 0.08) / max(4.0 * ndv * ndl + 0.001, 0.001);
+            vec3 clearLin = mix(vec3(0.42, 0.56, 0.62), envRefl * 1.08, clamp(fresnel * 1.4, 0.0, 0.85))
+                          + direct * spec * ndl * visibility * 0.40;
+            vec3 clearOut = pow(acesToneMap(clearLin), vec3(1.0 / 2.2));
+            color = vec4(mix(clearOut, fogColorSrgb, aerialGlass), clamp(uMaterial.w + fresnel * 0.28, 0.02, 0.22));
+            return;
+        }
+        float fresnel = 0.06 + 0.94 * pow(1.0 - ndv, 4.0);
         vec3 glassTint = mix(vec3(0.14, 0.28, 0.31), vec3(0.08, 0.14, 0.24), uEvening);
         float spec = distributionGGX(ndh, 0.14) * geometrySmith(ndv, ndl, 0.14) / max(4.0 * ndv * ndl + 0.001, 0.001);
         vec3 glassLin = mix(glassTint, envRefl * 1.15, clamp(fresnel * 0.78, 0.0, 0.9))
                       + direct * spec * ndl * visibility * 0.35;
         vec3 glassOut = pow(acesToneMap(glassLin), vec3(1.0 / 2.2));
-        float aerialGlass = smoothstep(235.0, 580.0, distanceToEye);
         color = vec4(mix(glassOut, fogColorSrgb, aerialGlass), clamp(uMaterial.w + fresnel * 0.44, 0.0, 0.95));
         return;
     }

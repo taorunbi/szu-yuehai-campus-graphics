@@ -45,7 +45,7 @@ struct Window {
     ~Window() {
         if(context) { wglMakeCurrent(nullptr,nullptr); wglDeleteContext(context); }
         if(dc) ReleaseDC(handle,dc);
-        if(handle) DestroyWindow(handle);
+        if(handle) { SetWindowLongPtrW(handle,GWLP_USERDATA,0); DestroyWindow(handle); }
     }
     void open(HWND hwnd) {
         handle=hwnd;
@@ -257,9 +257,10 @@ struct Orbit {
         if(flight>=1.f) return;
         const Camera now=camera(scene,aspect);
         const Vec3 outward=now.eye-now.at;
-        const float actualDistance=length(outward);
+        const float actualDistance=std::max(.001f,length(outward));
+        const float safeAspect=std::max(.001f,aspect);
         pan=now.at-focus(scene);
-        radius=actualDistance/(view==Action::Overview ? std::clamp(1.18f/aspect,1.f,1.5f) : 1.f);
+        radius=actualDistance/(view==Action::Overview ? std::clamp(1.18f/safeAspect,1.f,1.5f) : 1.f);
         pitch=std::asin(std::clamp(outward.y/actualDistance,-1.f,1.f));
         yaw=std::atan2(outward.x,outward.z)-(view==Action::Walk ? rearYaw : 0.f);
         flight=1.f;
@@ -493,7 +494,7 @@ public:
                 takeCamera();
                 POINT cursor{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
                 ScreenToClient(hwnd,&cursor);
-                orbit.stopFlight(scene,float(width)/std::max(1,height));
+                orbit.stopFlight(scene,float(std::max(1,width))/std::max(1,height));
                 orbit.scroll(steps,{float(cursor.x),float(cursor.y)});
                 if(drag!=Drag::None) dragMoved=true;
             }
@@ -535,9 +536,50 @@ private:
     float lastTableHit=-10.f;
     std::array<bool,256> keys{};
     float setting=0, elapsed=0, noticeTime=0;
+    int shuttleIndex=0;
+    bool shuttleCabinPov=false;
+    float shuttleCabinBlend=0.f;      // 0 = 车外 3/4 跟拍，1 = 车内客舱视角（0.55s Smoothstep 丝滑过渡）
+    float shuttleSwapTimer=0.f;       // Tab 换车 / 5 登车 0.55s 平滑飞越计时器
+    Camera shuttleSwapFrom{};
+    float shuttleLookYaw=0, shuttleLookPitch=0;
+    bool autoTime=false;
     std::wstring notice;
 
+    Camera shuttleTargetCamera() const {
+        const Vec3 pos=scene.shuttlePosition(shuttleIndex);
+        const Vec3 dir=scene.shuttleDirection(shuttleIndex);
+        const Vec3 side=normalize(cross(dir,{0,1,0})); // -X when dir=+Z (right passenger side)
+        const float busYaw=std::atan2(dir.x,dir.z)+shuttleLookYaw;
+        const Vec3 lookDir{std::sin(busYaw)*std::cos(shuttleLookPitch),std::sin(shuttleLookPitch),std::cos(busYaw)*std::cos(shuttleLookPitch)};
+        // 车外 3/4 英雄跟拍机位
+        const float chaseYaw=busYaw-radians(28.f);
+        const Vec3 back{std::sin(chaseYaw),0,std::cos(chaseYaw)};
+        const Vec3 extEye=pos-back*5.0f+Vec3{0,2.05f-shuttleLookPitch*1.5f,0};
+        const Vec3 extTarget=pos+Vec3{0,.95f,0}+dir*1.25f;
+        const float extFov=radians(44.f);
+        // 车内左舵前排右侧观光乘客机位
+        const Vec3 cabEye=pos+Vec3{0,1.22f,0}+dir*.16f+side*.14f;
+        const Vec3 cabTarget=cabEye+lookDir*10.f;
+        const float cabFov=radians(56.f);
+        const float t=std::clamp(shuttleCabinBlend,0.f,1.f);
+        const float s=t*t*(3.f-2.f*t);
+        // 飞入/飞出客舱时叠加柔和侧向弧线偏移，从敞开式客舱右侧优雅切入，不穿车顶/立柱
+        const Vec3 arc=side*(.48f*std::sin(pi*s))+Vec3{0,.12f*std::sin(pi*s),0};
+        return {extEye*(1.f-s)+cabEye*s+arc, extTarget*(1.f-s)+cabTarget*s, extFov*(1.f-s)+cabFov*s};
+    }
+
     Camera currentCamera() const {
+        if(orbit.view==Action::ShuttleRide) {
+            const Camera dst=shuttleTargetCamera();
+            if(shuttleSwapTimer>1e-4f) {
+                const float u=1.f-std::clamp(shuttleSwapTimer/.55f,0.f,1.f);
+                const float s=u*u*(3.f-2.f*u);
+                return {shuttleSwapFrom.eye*(1.f-s)+dst.eye*s,
+                        shuttleSwapFrom.at*(1.f-s)+dst.at*s,
+                        shuttleSwapFrom.fov*(1.f-s)+dst.fov*s};
+            }
+            return dst;
+        }
         if(orbit.view==Action::Walk && cinema.initialized())return cinema.camera();
         return orbit.camera(scene,float(std::max(1,width))/std::max(1,height));
     }
@@ -585,19 +627,29 @@ private:
             const float size=hud.mapSizePixels();
             if(size>0) mapView.drag({dx/size,dy/size});
         } else if(drag==Drag::Orbit) {
-            takeCamera();
-            orbit.rotate(dx,dy);
+            if(orbit.view==Action::ShuttleRide) {
+                shuttleLookYaw=std::clamp(shuttleLookYaw-dx*.005f,-radians(120.f),radians(120.f));
+                shuttleLookPitch=std::clamp(shuttleLookPitch-dy*.004f,-radians(28.f),radians(35.f));
+            } else {
+                takeCamera();
+                orbit.rotate(dx,dy);
+            }
         } else {
-            takeCamera();
-            orbit.translate({float(prevCursor.x),float(prevCursor.y)},{float(point.x),float(point.y)},
-                            {float(std::max(1,width)),float(std::max(1,height))},scene);
+            if(orbit.view==Action::ShuttleRide) {
+                shuttleLookYaw=std::clamp(shuttleLookYaw-dx*.005f,-radians(120.f),radians(120.f));
+                shuttleLookPitch=std::clamp(shuttleLookPitch-dy*.004f,-radians(28.f),radians(35.f));
+            } else {
+                takeCamera();
+                orbit.translate({float(prevCursor.x),float(prevCursor.y)},{float(point.x),float(point.y)},
+                                {float(std::max(1,width)),float(std::max(1,height))},scene);
+            }
         }
         dragMoved=true;
         prevCursor=point;
     }
 
     void beginDrag(Drag type,POINT point,Command pressed={}) {
-        if(type!=Drag::Map) orbit.stopFlight(scene,float(width)/std::max(1,height));
+        if(type!=Drag::Map) orbit.stopFlight(scene,float(std::max(1,width))/std::max(1,height));
         drag=type;
         dragPress=pressed;
         dragMoved=false;
@@ -712,8 +764,53 @@ private:
         switch(command.action) {
         case Action::Overview: case Action::North: case Action::South: case Action::Walk:
             chooseView(command.action); break;
-        case Action::Morning: dusk=false; break;
-        case Action::Dusk: dusk=true; break;
+        case Action::ShuttleRide:
+            shuttleSwapFrom=currentCamera();
+            shuttleSwapTimer=.55f;
+            stopDrag(); hud.clearHitTargets();
+            scene.setSportsFloor(0); scene.closeSwimmingHalls();
+            mapOpen=help=autoWalk=false; destination=-1;
+            orbit.view=Action::ShuttleRide;
+            shuttleCabinBlend=shuttleCabinPov ? 1.f : 0.f;
+            shuttleLookYaw=shuttleLookPitch=0;
+            notice=L"已登上深大荔园小巴 · Tab 换车 · K 切换客舱/车外视角"; noticeTime=3.0f;
+            break;
+        case Action::NextShuttle:
+            shuttleSwapFrom=currentCamera();
+            shuttleSwapTimer=.55f;
+            shuttleIndex=(shuttleIndex+1)%6;
+            shuttleLookYaw=shuttleLookPitch=0;
+            if(orbit.view!=Action::ShuttleRide) orbit.view=Action::ShuttleRide;
+            notice=L"已换乘荔园小巴 #"+std::to_wstring(shuttleIndex+1)+(shuttleIndex<3?L"（顺时针）":L"（逆时针）");
+            noticeTime=2.2f;
+            break;
+        case Action::ShuttlePov:
+            shuttleCabinPov=!shuttleCabinPov;
+            notice=shuttleCabinPov ? L"已切换至敞开式客舱第一视角" : L"已切换至车外跟拍视角";
+            noticeTime=2.0f;
+            break;
+        case Action::Morning: dusk=false; autoTime=false; renderConfig.timeOfDay=9.5f; break;
+        case Action::Dusk: dusk=true; autoTime=false; renderConfig.timeOfDay=20.2f; break;
+        case Action::ToggleAutoTime:
+            autoTime=!autoTime;
+            notice=autoTime ? L"已开启 06:00–22:00 连续昼夜太阳轨迹流逝" : L"已暂停昼夜时间流逝";
+            noticeTime=2.2f;
+            break;
+        case Action::TimeEarlier:
+            autoTime=false;
+            renderConfig.timeOfDay=std::clamp(renderConfig.timeOfDay-1.0f,6.0f,22.0f);
+            dusk=renderConfig.timeOfDay>=18.5f;
+            break;
+        case Action::TimeLater:
+            autoTime=false;
+            renderConfig.timeOfDay=std::clamp(renderConfig.timeOfDay+1.0f,6.0f,22.0f);
+            dusk=renderConfig.timeOfDay>=18.5f;
+            break;
+        case Action::TogglePip:
+            renderConfig.showPip=!renderConfig.showPip;
+            notice=renderConfig.showPip ? L"已开启阴影图与水反射实时画中画" : L"已关闭画中画预览";
+            noticeTime=2.0f;
+            break;
         case Action::Help:
             stopDrag(); hud.clearHitTargets(); help=!help; mapOpen=false; showUi=true;
             break;
@@ -835,9 +932,9 @@ private:
         case Action::RestartWalk:
             if(orbit.view!=Action::Walk)chooseView(Action::Walk);
             scene.restartWalk();
-            autoWalk=false;
             cinema.enter();
             cinema.toggle();
+            autoWalk=cinema.directing();
             orbit.update(0,scene.guideFacing(),underBridgeCanopy(),true);
             notice=L"已回到当前路线起点（电影巡游已开启）";noticeTime=1.8f;
             break;
@@ -877,11 +974,17 @@ private:
         case '2': activate({Action::North}); break;
         case '3': activate({Action::South}); break;
         case '4': activate({Action::Walk}); break;
+        case '5': activate({Action::ShuttleRide}); break;
+        case VK_TAB: if(!mapOpen&&!help&&orbit.view==Action::ShuttleRide) activate({Action::NextShuttle}); break;
+        case VK_OEM_4: if(!mapOpen&&!help) activate({Action::TimeEarlier}); break;
+        case VK_OEM_6: if(!mapOpen&&!help) activate({Action::TimeLater}); break;
         case '0': case VK_HOME: case VK_BACK:
             if(!mapOpen&&!help&&orbit.view==Action::Walk)activate({Action::RestartWalk});
             break;
         case 'C': if(!mapOpen&&!help)activate({Action::Cinema});break;
-        case 'K': if(!mapOpen&&!help)activate({Action::CameraAngle});break;
+        case 'K':
+            if(!mapOpen&&!help) activate({orbit.view==Action::ShuttleRide ? Action::ShuttlePov : Action::CameraAngle});
+            break;
         case 'M': activate({Action::Map}); break;
         case 'P': if(!mapOpen && !help) activate({Action::HandTool}); break;
         case 'G': showMap(MapFilter::Gates); break;
@@ -898,9 +1001,13 @@ private:
         case 'V': if(!mapOpen && !help) activate({Action::PlayMotion}); break;
         case 'J': activate({Action::Route}); break;
         case VK_SPACE: if(!mapOpen && !help) activate({Action::AutoWalk}); break;
-        case 'T': dusk=!dusk; break;
+        case 'T':
+            dusk=!dusk; autoTime=false;
+            renderConfig.timeOfDay=dusk ? 20.2f : 9.5f;
+            break;
         case 'R':
-            scene.reset(); autoWalk=dusk=false; handTool=showUi=showLabels=true; renderConfig={};
+            scene.reset(); autoWalk=dusk=autoTime=false; handTool=showUi=showLabels=true; renderConfig={};
+            shuttleIndex=0; shuttleCabinPov=false; shuttleCabinBlend=0.f; shuttleSwapTimer=0.f; shuttleLookYaw=shuttleLookPitch=0;
             selected=0; mapView={};
             exploring=false; exploration={}; tableScore=0; lastTableHit=-10;
             routeName.clear(); routeStops.clear();
@@ -934,10 +1041,31 @@ private:
             smoothMs+=(rawDt*1000.f-smoothMs)*alpha;
             smoothFps=1000.f/std::max(.001f,smoothMs);
         }
-        setting+=(float(dusk)-setting)*(1-std::exp(-dt*5.4f));
+        if(autoTime && dt>0.f) {
+            renderConfig.timeOfDay+=dt*.75f;
+            if(renderConfig.timeOfDay>22.f) renderConfig.timeOfDay=6.0f;
+            dusk=renderConfig.timeOfDay>=18.5f;
+        }
+        const float duskRamp=std::clamp((renderConfig.timeOfDay-17.2f)/2.2f,0.f,1.f);
+        const float dawnRamp=std::clamp((7.2f-renderConfig.timeOfDay)/1.2f,0.f,1.f)*.38f;
+        const float targetEvening=std::max(duskRamp,dawnRamp);
+        setting+=(targetEvening-setting)*(1-std::exp(-dt*5.4f));
+        if(dt>0.f) {
+            const float targetCabin=shuttleCabinPov ? 1.f : 0.f;
+            const float step=dt/.55f;
+            if(shuttleCabinBlend<targetCabin) shuttleCabinBlend=std::min(targetCabin,shuttleCabinBlend+step);
+            else if(shuttleCabinBlend>targetCabin) shuttleCabinBlend=std::max(targetCabin,shuttleCabinBlend-step);
+            if(shuttleCabinBlend>0.001f && shuttleCabinBlend<0.999f) {
+                const float decay=std::exp(-dt*7.5f);
+                shuttleLookYaw*=decay;
+                shuttleLookPitch*=decay;
+            }
+            if(shuttleSwapTimer>0.f) shuttleSwapTimer=std::max(0.f,shuttleSwapTimer-dt);
+        }
         const bool controlling=!showUi || (!help && !mapOpen);
         const bool inWalk=(orbit.view==Action::Walk);
         const int manual=(controlling && inWalk) ? int(keys['W'])-int(keys['S']) : 0;
+        if(manual && cinema.directing()) takeCamera();
         if(manual || scene.guideProgress()>=1.f) autoWalk=false;
         const int walking=controlling && autoWalk ? 1 : manual;
         if(controlling && !inWalk) {
@@ -992,7 +1120,8 @@ private:
                        routeStart,routeEnd,routeName,routeStops,exploring,
                        int(std::count(exploration.begin(),exploration.end(),true)),laps,tableScore,scene.sportsTime(),
                        showLabels,showDebug,renderConfig,smoothFps,smoothMs,scene.depth(),int(scene.nodes.size()),
-                       cinema.directing(),cinema.manual(),cinema.blocked()||cinema.safetyPaused(),cinema.angleMode()});
+                       cinema.directing(),cinema.manual(),cinema.blocked()||cinema.safetyPaused(),cinema.angleMode(),
+                       shuttleIndex,shuttleCabinPov,renderConfig.timeOfDay,autoTime});
         } else hud.clearHitTargets();
         if(drag==Drag::None) refreshInputCursor();
 
@@ -1021,6 +1150,10 @@ LRESULT CALLBACK windowProcedure(HWND window,UINT message,WPARAM wp,LPARAM lp) {
     if (message==WM_NCCREATE) {
         const auto* create=reinterpret_cast<const CREATESTRUCTW*>(lp);
         SetWindowLongPtrW(window,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        return DefWindowProcW(window,message,wp,lp);
+    }
+    if (message==WM_NCDESTROY) {
+        SetWindowLongPtrW(window,GWLP_USERDATA,0);
         return DefWindowProcW(window,message,wp,lp);
     }
     auto* app=reinterpret_cast<App*>(GetWindowLongPtrW(window,GWLP_USERDATA));

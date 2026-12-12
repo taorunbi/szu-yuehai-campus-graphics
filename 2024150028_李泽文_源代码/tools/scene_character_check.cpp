@@ -18,10 +18,10 @@ int main(int argc,char**argv){using namespace campus;assert(argc==2);Scene scene
    for(std::size_t i=0;i<a.size();++i){const float d=length(a[i].p-b[i].p);if(a[i].p.y<.65f)legMotion=std::max(legMotion,d);else if(a[i].p.y<1.3f)armMotion=std::max(armMotion,d);}
  }
  if(std::filesystem::exists(std::filesystem::u8path(argv[1])/"nilou.skin")){assert(legMotion>.03f);assert(armMotion>.03f);}
- // Sports pause must freeze skin geometry exactly (water/trees have separate clocks).
+ // Sports pause must freeze sports skin geometry exactly (guide & campus walkers have separate clocks).
  if(!scene.sportsPlaying())scene.toggleSports();scene.update(.2f,0,0);scene.toggleSports();scene.compose();std::vector<int> ids=scene.dynamicShapes;auto frozen=scene.shapes;scene.update(.3f,0,0);scene.compose();
- for(int id:ids){bool guideMesh=false;for(const auto&n:scene.nodes)if(n.geometry==id&&n.parent>=0&&scene.nodes[n.parent].name=="长发长裙校园导览女生")guideMesh=true;
-   if(!guideMesh){assert(frozen[id].size()==scene.shapes[id].size());for(std::size_t k=0;k<frozen[id].size();++k)assert(length(frozen[id][k].p-scene.shapes[id][k].p)<1e-6f);}}
+ for(int id:ids){bool sportsMesh=false;for(const auto&n:scene.nodes)if(n.geometry==id&&n.parent>=0&&(scene.nodes[n.parent].name.find("乒乓")!=std::string::npos||scene.nodes[n.parent].name.find("网球")!=std::string::npos||scene.nodes[n.parent].name.find("舞者")!=std::string::npos))sportsMesh=true;
+   if(sportsMesh){assert(frozen[id].size()==scene.shapes[id].size());for(std::size_t k=0;k<frozen[id].size();++k)assert(length(frozen[id][k].p-scene.shapes[id][k].p)<1e-6f);}}
  std::cout<<"Guide leg deformation "<<legMotion<<"m, arm deformation "<<armMotion<<"m; paused sports vertices frozen.\n";
  if(!std::filesystem::exists(std::filesystem::u8path(argv[1])/"nilou.skin")){
    int shoe=-1;for(const auto&n:scene.nodes)if(n.name.find("shoes")!=std::string::npos&&n.parent>=0&&scene.nodes[n.parent].name=="长发长裙校园导览女生")shoe=n.geometry;

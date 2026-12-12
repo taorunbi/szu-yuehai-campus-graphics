@@ -137,6 +137,8 @@ public:
     void restartWalk();
     bool shuttleYieldShowcase() const { return shuttleYieldTimer>0.f; }
     Vec3 shuttleYieldTarget() const { return shuttleYieldBusPos; }
+    Vec3 shuttlePosition(int index) const;
+    Vec3 shuttleDirection(int index) const;
     float ringDegrees() const { return spin; }
     void trigger(Exhibit exhibit);
     bool exhibitActive(Exhibit exhibit) const;
@@ -184,9 +186,12 @@ private:
     struct CampusWalker {
         int root=-1, leftLeg=-1, rightLeg=-1, leftArm=-1, rightArm=-1;
         std::vector<Vec3> path;
-        float length=1.f, dist=0.f, speed=1.25f, phase=0.f;
+        float length=1.f, dist=0.f, speed=1.25f, phase=0.f, lateral=.54f;
         int from=-1, to=-1;
-        bool runner=false;
+        bool runner=false, yielding=false;
+        float yieldTimer=0.f;
+        int walkAnchor=-1, idleAnchor=-1;
+        Mat4 normPose=identity();
     };
     void placeWalkers();
     bool walkerSegmentFree(int a,int b,const CampusWalker& self) const;

@@ -362,9 +362,25 @@ void Scene::buildGuide() {
 
 void Scene::reset() {
     selectRoute(plan::Route::Bridge);
-    spin=doorOpen=swanPhase=galleryLevel=0;
+    spin=doorOpen=swanPhase=galleryLevel=characterTime=0;
+    guideMotionState={};
     shuttleDistance=shuttleWheelSpin=0;
     shuttleArcs={};shuttleSpins={};shuttlesReady=false;shuttleYieldTimer=0.f;shuttleYieldBusIndex=-1;shuttleYieldBusPos={};trafficClock=0.f;
+    for(std::size_t i=0;i<cityVehicles.size();++i) {
+        auto& v=cityVehicles[i];
+        v.wheelSpin=0.f;
+        if(!trafficRoutes.empty() && v.route>=0 && v.route<int(trafficRoutes.size())) {
+            const float L=std::max(1.f,trafficRoutes[v.route].length);
+            v.arc=std::fmod(float(i)*7.3f,L);
+        }
+    }
+    constexpr std::array<float,4> runnerStarts{{.06f,.31f,.58f,.83f}};
+    int runnerIdx=0;
+    for(auto& w:campusWalkers) {
+        if(w.runner) { w.dist=w.length*runnerStarts[runnerIdx%4]; ++runnerIdx; }
+        else { w.from=w.to=-1; w.dist=0.f; w.lateral=.52f; }
+    }
+    placeWalkers();
     barrierRaised=louverAngle=0;
     ballTime=shotTime=-1;
     doorRequested=galleryRequested=false;
@@ -426,6 +442,7 @@ void Scene::selectRoute(plan::Route route) {
     walkingRoute=route;
     routeLength=plan::walkLength(route);
     distance=phase=stepping=runningBlend=gaitClock=turnSway=0;
+    shuttleYieldTimer=0.f; shuttleYieldBusIndex=-1;
     direction=1;
     const Vec3 facing=guideDirection();locomotion.reset(std::atan2(facing.x,facing.z));
 }
@@ -447,6 +464,7 @@ bool Scene::selectCustomRoute(std::vector<Vec3> points) {
 
 void Scene::restartWalk() {
     distance=phase=stepping=runningBlend=gaitClock=turnSway=0;
+    shuttleYieldTimer=0.f; shuttleYieldBusIndex=-1;
     direction=1;
     const Vec3 facing=guideDirection();locomotion.reset(std::atan2(facing.x,facing.z));
 }

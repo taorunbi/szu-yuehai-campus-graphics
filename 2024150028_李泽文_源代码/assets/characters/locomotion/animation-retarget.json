@@ -2,7 +2,7 @@
   "author": "Quaternius",
   "license": "CC0-1.0",
   "source": "https://quaternius.com/packs/universalanimationlibrary.html",
-  "target": "guide_dress.skin",
+  "target": "student_skirt_f.skin",
   "leg_scale": 0.9055678129090512,
   "mapped_bones": 50,
   "clips": {

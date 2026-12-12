@@ -178,30 +178,155 @@ void Scene::buildExhibits() {
     part(basketball,"篮球深色接缝",Ring,Hair,scaling({.268f,.268f,.024f}),false);
     part(basketball,"篮球另一条接缝",Ring,Hair,rotationY(pi*.5f)*scaling({.268f,.268f,.024f}),false);
 
-    // 六辆深圳大学特色“荔园小巴”校园环线巴士：层级结构（校园根节点 → 巴士车体 → 4 个独立旋转车轮），
-    // 沿北区立德路—立功路（北延至立功门回转广场）—立言路环线双向巡游（3 辆顺时针 + 3 辆逆时针），
-    // 按方向分组严格 1/3 环长等距并精确错峰立功门折返相位，彻底杜绝挤堆，车轮转速与行驶弧长同步。
+    // 六辆深圳大学 2024 实景款“荔园小巴”敞开式电动校园观光巴士：
+    // 苹果翠绿下车身 + 亮黑弧面车头（含深大红校徽与“深圳大学”字样贴图、锐利双 LED 大灯、前挡风内红底路线牌）
+    // + 封闭驾驶舱（两侧“深圳大学荔园小巴”圆形徽标与后视镜）+ 敞开式多排青蓝色座椅客舱、银色立柱与安全护栏、纯白平顶。
+    const int mSzuLime=customMaterial(0x30c95e,.38f,.06f);
+    const int mGlossBlack=customMaterial(0x14181e,.18f,.25f);
+    const int mRoofWhite=customMaterial(0xf3f5f2,.42f,.05f);
+    const int mRailSilver=customMaterial(0xc8d0d6,.28f,.72f);
+    const int mSeatTeal=customMaterial(0x1b9aa0,.62f,0.f);
+    const int mDashDark=customMaterial(0x232830,.78f,.05f);
+    const int mRouteRed=customMaterial(0xcc2636,.30f,0.f,.35f);
+    const int mClearGlass=[&]{
+        Material m;m.tint={.88f,.96f,.98f};m.roughness=.04f;m.metalness=0.f;m.opacity=.06f;m.surface=Glazing;
+        const int id=int(materials.size());materials.push_back(m);return id;
+    }();
+    const auto addDecalMat=[&](const char* texFile,float rough,float emissive=0.f) {
+        int texIdx=0;
+        auto it=std::find(textures.begin(),textures.end(),std::string(texFile));
+        if(it==textures.end()){textures.push_back(texFile);texIdx=int(textures.size())-1;}
+        else texIdx=int(it-textures.begin());
+        Material m;m.tint={1,1,1};m.roughness=rough;m.metalness=.08f;m.emission=emissive;m.texture=texIdx;m.surface=Matte;
+        const int id=int(materials.size());materials.push_back(m);return id;
+    };
+    const int mShuttleFront=addDecalMat("shuttle-front.tga",.22f);
+    const int mShuttleSide=addDecalMat("shuttle-side.tga",.38f);
+    const int mShuttleRoute=addDecalMat("shuttle-route.tga",.25f,.22f);
+    const int mShuttleDash=addDecalMat("shuttle-dash.tga",.22f,.45f);
+    const auto addToonMat=[&](unsigned hex,float rough=.72f) {
+        const int id=customMaterial(hex,rough,0.f);
+        materials[id].toon=true;
+        return id;
+    };
+    const int mRiderSkin=addToonMat(0xf7d8c0,.62f);
+    const int mDriverSuit=addToonMat(0x283e5e,.72f);
+    const int mDriverHair=addToonMat(0x222026,.76f);
+    const std::array<int,4> mPassTops{{
+        addToonMat(0xf4a8c4), addToonMat(0x6eb6f2), addToonMat(0x88d4ab), addToonMat(0xf4cf72)
+    }};
+    const std::array<int,4> mPassHair{{
+        addToonMat(0x523426), addToonMat(0x262430), addToonMat(0x7c4a58), addToonMat(0x3a2c24)
+    }};
     const std::array<Vec3,4> wheelPos{{
-        {-.56f,.22f,.82f},{.56f,.22f,.82f},{-.56f,.22f,-.82f},{.56f,.22f,-.82f}
+        {-.57f,.23f,.92f},{.57f,.23f,.92f},{-.57f,.23f,-.90f},{.57f,.23f,-.90f}
     }};
     for (int b=0;b<int(shuttles.size());++b) {
         const int bus=group("荔园小巴",root,identity(),true);
         shuttles[b]=bus;
-        box(bus,"小巴底盘",{0,.30f,0},{1.08f,.22f,2.62f},BaseStone);
-        box(bus,"小巴深大紫下车身",{0,.56f,0},{1.12f,.36f,2.66f},Purple);
-        box(bus,"金色腰线涂装",{0,.75f,0},{1.14f,.075f,2.68f},GoldAccent,false);
-        box(bus,"浅白上车身与车顶",{0,1.08f,-.04f},{1.10f,.58f,2.56f},Plaster);
-        box(bus,"全景侧窗与前挡风",{0,1.04f,.04f},{1.13f,.36f,2.44f},GlassBlue,false);
-        box(bus,"车顶空调机组",{0,1.43f,-.15f},{.68f,.14f,1.05f},Concrete);
-        for (float sx : {-.36f,.36f}) {
-            box(bus,"暖光前车灯",{sx,.50f,1.34f},{.18f,.11f,.04f},Light,false);
-            box(bus,"红色尾灯",{sx,.52f,-1.34f},{.18f,.10f,.04f},BarrierRed,false);
+        // 1. 低地板底盘 + 翠绿前后保险杠/裙边/轮拱与驾驶舱两侧翠绿侧板
+        box(bus,"低地板客舱底盘",{0,.27f,0},{1.12f,.10f,2.86f},mDashDark);
+        box(bus,"翠绿前保险杠",{0,.39f,1.38f},{1.18f,.24f,.24f},mSzuLime);
+        box(bus,"前杠黑色下进气缝",{0,.32f,1.505f},{.62f,.055f,.02f},mGlossBlack,false);
+        box(bus,"翠绿尾部下车身",{0,.55f,-1.38f},{1.16f,.52f,.18f},mSzuLime);
+        for(float sx:{-1.f,1.f}) {
+            box(bus,"翠绿侧裙边",{sx*.555f,.34f,-.02f},{.07f,.18f,2.62f},mSzuLime);
+            box(bus,"翠绿前驾驶舱颊板",{sx*.565f,.58f,1.00f},{.07f,.44f,.64f},mSzuLime);
+            // 侧颊“深圳大学荔园小巴”圆形标识贴图
+            part(bus,"车身荔园小巴圆徽",GroundQuad,mShuttleSide,
+                 signPose({sx*.604f,.60f,.98f},.34f,.34f,sx>0?pi*.5f:-pi*.5f),false);
+            // 驾驶舱细边镂空侧窗框 + 高透亮侧窗玻璃 + 外后视镜（车内左右视野完全通透）
+            box(bus,"驾驶舱侧窗上边框",{sx*.56f,1.45f,1.00f},{.055f,.06f,.56f},mGlossBlack);
+            box(bus,"驾驶舱侧窗下窗台",{sx*.56f,.82f,1.00f},{.060f,.055f,.58f},mGlossBlack);
+            box(bus,"驾驶舱侧窗B柱",{sx*.56f,1.14f,.74f},{.055f,.62f,.06f},mGlossBlack);
+            box(bus,"驾驶舱侧窗玻璃",{sx*.565f,1.14f,1.01f},{.018f,.58f,.48f},mClearGlass,false);
+            beam(bus,"外后视镜支臂",{sx*.57f,1.14f,1.28f},{sx*.67f,1.16f,1.34f},.028f,.028f,mGlossBlack);
+            box(bus,"外后视镜外壳",{sx*.68f,1.16f,1.34f},{.05f,.14f,.07f},mGlossBlack);
+            // A柱内侧银色乘车扶手
+            beam(bus,"A柱银色扶手",{sx*.49f,.90f,1.22f},{sx*.49f,1.32f,1.16f},.022f,.022f,mRailSilver);
+            // 轮眉罩
+            box(bus,"前轮拱饰板",{sx*.55f,.45f,.92f},{.08f,.12f,.52f},mSzuLime);
+            box(bus,"后轮拱饰板",{sx*.55f,.45f,-.90f},{.08f,.12f,.52f},mSzuLime);
         }
+        // 2. 亮黑弧面车头面罩 + 深大红校徽“深圳大学”前脸贴图 + 双 LED 大灯 + 倾角高透全景前挡风
+        box(bus,"亮黑前脸主面罩",{0,.64f,1.43f},{1.10f,.32f,.12f},mGlossBlack);
+        part(bus,"车头深圳大学标牌",GroundQuad,mShuttleFront,
+             signPose({0,.66f,1.495f},.76f,.27f,0.f),false);
+        for(float sx:{-1.f,1.f}) {
+            box(bus,"锐利LED前大灯",{sx*.43f,.58f,1.495f},{.20f,.09f,.035f},Light,false);
+            box(bus,"LED日行灯带",{sx*.43f,.53f,1.50f},{.18f,.025f,.02f},CourtLine,false);
+            box(bus,"红色LED尾灯",{sx*.40f,.62f,-1.48f},{.20f,.09f,.03f},BarrierRed,false);
+        }
+        // 倾角高透亮全景前挡风与亮黑A柱
+        part(bus,"倾角全景前挡风",Cube,mClearGlass,
+             translation({0,1.14f,1.34f})*rotationX(radians(-15.f))*scaling({1.06f,.68f,.022f}),false);
+        for(float sx:{-1.f,1.f}) {
+            part(bus,"前挡风亮黑A柱",Cube,mGlossBlack,
+                 translation({sx*.55f,1.14f,1.34f})*rotationX(radians(-15.f))*scaling({.058f,.72f,.07f}));
+        }
+        box(bus,"前额亮黑顶眉",{0,1.49f,1.25f},{1.14f,.09f,.16f},mGlossBlack);
+        // 车内后视镜
+        beam(bus,"车内后视镜支架",{0,1.46f,1.22f},{0,1.40f,1.20f},.018f,.018f,mGlossBlack);
+        box(bus,"车内后视镜",{0,1.39f,1.19f},{.20f,.055f,.025f},mGlossBlack,false);
+        // 驾驶台、发光数字仪表盘、方向盘与双向可见红底中文路线牌（中国大陆标准左舵：+X 为驾驶员左侧）
+        box(bus,"驾驶台仪表板",{0,.76f,1.16f},{1.02f,.18f,.34f},mDashDark);
+        part(bus,"数字仪表盘",GroundQuad,mShuttleDash,
+             signPose({.26f,.90f,1.14f},.30f,.11f,pi),false);
+        box(bus,"红底路线牌底座",{-.22f,.91f,1.26f},{.36f,.13f,.022f},mRouteRed,false);
+        part(bus,"路线牌外显面",GroundQuad,mShuttleRoute,
+             signPose({-.22f,.91f,1.275f},.34f,.12f,0.f),false);
+        part(bus,"路线牌内显面",GroundQuad,mShuttleRoute,
+             signPose({-.22f,.91f,1.245f},.34f,.12f,pi),false);
+        beam(bus,"方向盘立柱",{.26f,.76f,1.14f},{.26f,.90f,1.02f},.034f,.034f,mGlossBlack);
+        part(bus,"方向盘",Ring,mGlossBlack,
+             translation({.26f,.91f,1.01f})*rotationX(radians(32.f))*scaling({.18f,.18f,.036f}),false);
+        // 3. 敞开式客舱：4 排青蓝色靠背座椅 + 银色垂直立柱 + 银色双层安全护栏 + 纯白观光顶棚
+        for(float sz:{.38f,-.12f,-.62f,-1.12f}) {
+            box(bus,"青蓝色座椅坐垫",{0,.50f,sz},{.98f,.10f,.34f},mSeatTeal);
+            box(bus,"青蓝色座椅靠背",{0,.76f,sz-.14f},{.98f,.42f,.075f},mSeatTeal);
+            box(bus,"座椅银色背框",{0,.97f,sz-.14f},{1.00f,.035f,.05f},mRailSilver,false);
+        }
+        // 左舵驾驶位单座 + 专注驾车的深大小巴司机
+        box(bus,"司机座椅垫",{.26f,.52f,.88f},{.36f,.10f,.34f},mSeatTeal);
+        box(bus,"司机座椅背",{.26f,.78f,.74f},{.36f,.42f,.075f},mSeatTeal);
+        {
+            const int drv=group("小巴司机",bus,translation({.26f,.57f,.86f}));
+            box(drv,"司机躯干",{0,.24f,0},{.26f,.36f,.16f},mDriverSuit);
+            part(drv,"司机头部",Ball,mRiderSkin,translation({0,.52f,.02f})*scaling({.18f,.20f,.18f}));
+            part(drv,"司机短发",Ball,mDriverHair,translation({0,.56f,-.01f})*scaling({.19f,.17f,.19f}));
+            beam(drv,"司机左臂",{-.14f,.34f,.02f},{-.10f,.33f,.16f},.058f,.052f,mDriverSuit);
+            beam(drv,"司机右臂",{.14f,.34f,.02f},{.10f,.33f,.16f},.058f,.052f,mDriverSuit);
+        }
+        // 客舱内 3 位神态自然的乘车学生（空出前排右侧观光席供玩家乘坐，每辆车配色错落）
+        const std::array<Vec3,3> riderSeats{{ {.24f,.55f,.36f}, {-.26f,.55f,-.14f}, {.18f,.55f,-.64f} }};
+        for(int r=0;r<3;++r) {
+            const int mTop=mPassTops[(b+r)%mPassTops.size()];
+            const int mHr=mPassHair[(b+r)%mPassHair.size()];
+            const int pass=group("乘车学生",bus,translation(riderSeats[r]));
+            box(pass,"乘客上身",{0,.23f,0},{.24f,.34f,.15f},mTop);
+            part(pass,"乘客头部",Ball,mRiderSkin,translation({0,.49f,.02f})*scaling({.17f,.19f,.17f}));
+            part(pass,"乘客发型",Ball,mHr,translation({0,.53f,-.015f})*scaling({.19f,.17f,.19f}));
+        }
+        // 车顶纯白顶盖与银色边沿装饰条（敞开式观光车无笨重顶置空调）
+        box(bus,"纯白观光车顶",{0,1.55f,-.06f},{1.14f,.085f,2.68f},mRoofWhite);
+        for(float sx:{-1.f,1.f}) {
+            box(bus,"车顶银色饰条",{sx*.575f,1.54f,-.06f},{.035f,.07f,2.66f},mRailSilver,false);
+            // 4 对细银色客舱立柱
+            for(float pz:{.56f,-.02f,-.60f,-1.24f})
+                part(bus,"客舱银色立柱",Cylinder,mRailSilver,placement({sx*.545f,.98f,pz},{.045f,1.08f,.045f}));
+            // 客舱两侧水平金属安全护栏（敞开式客舱标志特征）
+            beam(bus,"客舱上层扶手栏杆",{sx*.545f,.86f,.56f},{sx*.545f,.86f,-1.24f},.036f,.036f,mRailSilver);
+            beam(bus,"客舱下层护栏",{sx*.545f,.62f,.56f},{sx*.545f,.62f,-1.24f},.030f,.030f,mRailSilver);
+        }
+        // 尾部高透后挡玻璃与顶框
+        box(bus,"尾部后挡风玻璃",{0,1.15f,-1.40f},{1.02f,.58f,.022f},mClearGlass,false);
+        box(bus,"尾部黑窗框",{0,1.47f,-1.40f},{1.12f,.09f,.09f},mGlossBlack);
+        // 4. 四个随弧长同步旋转的紧凑车轮
         for (int i=0;i<4;++i) {
             shuttleWheels[b][i]=group("小巴车轮转轴",bus,translation(wheelPos[i]),true);
-            part(shuttleWheels[b][i],"橡胶轮胎",Cylinder,Hair,rotationZ(pi*.5f)*scaling({.44f,.18f,.44f}));
-            part(shuttleWheels[b][i],"金属轮毂",Cylinder,Metal,rotationZ(pi*.5f)*scaling({.24f,.20f,.24f}),false);
-            box(shuttleWheels[b][i],"轮辐视觉标识",{0,0,0},{.21f,.05f,.34f},GoldAccent,false);
+            part(shuttleWheels[b][i],"橡胶轮胎",Cylinder,Hair,rotationZ(pi*.5f)*scaling({.46f,.18f,.46f}));
+            part(shuttleWheels[b][i],"银色钢轮毂",Cylinder,mRailSilver,rotationZ(pi*.5f)*scaling({.26f,.20f,.26f}),false);
+            box(shuttleWheels[b][i],"轮毂中心盖",{0,0,0},{.22f,.06f,.06f},mGlossBlack,false);
         }
     }
 
@@ -268,8 +393,12 @@ void Scene::buildExhibits() {
             w.path.push_back(w.path.front());
             w.length=0;
             for(size_t i=1;i<w.path.size();++i)w.length+=length(w.path[i]-w.path[i-1]);
-            w.speed=w.length/18.f;
-            w.dist=w.length*(.07f+.25f*style);
+            // 4 名操场跑者按内道快、外道慢的差异化配速与错落起跑相位排布，自然拉出梯队绝不并排跑。
+            constexpr std::array<float,4> runnerStarts{{.06f,.31f,.58f,.83f}};
+            constexpr std::array<float,4> runnerLaps{{14.8f,17.2f,19.8f,22.5f}};
+            w.speed=w.length/runnerLaps[style%4];
+            w.dist=w.length*runnerStarts[style%4];
+            w.lateral=0.f;
         };
         for(int i=0;i<36;++i)addWalker(i,false);
         for(int i=0;i<4;++i)addWalker(i,true);
@@ -534,15 +663,15 @@ void Scene::prepareTraffic(const CameraObstacles* sharedObstacles) {
     road(baishi,6.86f,false);road(shennanRoad,7.75f,false);road(nanhaiRoad,6.9f,false);
     road(xuefuRoad,5.65f,false);road(kejiSouth1stRoad,5.35f,false);
     road(gangyuanRoad,5.2f,false);road(gaoxinSouth9thRoad,5.5f,false);
-    // Include the lateral lane offset, half-diagonal of the bus and a pedestrian margin.
+    // Include the lateral lane offset, half-diagonal of the bus, pedestrian right-hand offset (up to 0.68m), and safety margin.
     const auto& loops=shuttleLoops();
     for(const auto* loop:{&loops.fwd,&loops.rev})
-        for(size_t i=1;i<loop->size();++i)reserved.push_back({(*loop)[i-1],(*loop)[i],2.49f});
+        for(size_t i=1;i<loop->size();++i)reserved.push_back({(*loop)[i-1],(*loop)[i],3.20f});
     for(const auto& route:routes){
-        reserved.push_back({route.points[0],route.points[0],6.f});
+        reserved.push_back({route.points[0],route.points[0],6.80f});
         const bool bridge=route.points==walk.data()||route.points==newBridgeWalk.data();
         for(size_t i=1;i<route.count;++i)
-            reserved.push_back({route.points[i-1],route.points[i],bridge?3.5f:2.f});
+            reserved.push_back({route.points[i-1],route.points[i],bridge?4.2f:2.7f});
     }
     for(const auto& s:navigation::detail::graph().segments)if(!s.bridge)sample(s.a,s.b);
     const auto outside=[&](Vec3 a,Vec3 b){
@@ -572,32 +701,46 @@ void Scene::prepareTraffic(const CameraObstacles* sharedObstacles) {
     placeWalkers();
 }
 
-// Reserve entire segments, so two pedestrians cannot enter the same narrow
-// section from opposite ends or cross between animation frames.
+// 仅校验与自定义导览起点/路径的净空；行人之间改为靠右通行与礼让错身，不再因对向来人而整段锁路强制掉头。
 bool Scene::walkerSegmentFree(int a,int b,const CampusWalker& self) const {
     Vec3 p=walkPoints[a],q=walkPoints[b];
     if(!customWalk.empty()&&groundDistance2(customWalk.front(),p,q)<36.f)return false;
     for(size_t i=1;i<customWalk.size();++i)
         if(pathsNear(p,q,customWalk[i-1],customWalk[i],2.f))return false;
-    for(const auto& w:campusWalkers)
-        if(&w!=&self && w.from>=0 && pathsNear(p,q,w.path[0],w.path[1],.96f))return false;
+    (void)self;
     return true;
 }
 
 void Scene::placeWalkers(){
+    if(walkLinks.empty())return;
     std::vector<std::pair<int,int>> starts;
     for(int i=0;i<int(walkLinks.size());++i)if(walkLinks[i].size()>=2)
         for(int j:walkLinks[i])if(walkLinks[j].size()>=2)starts.emplace_back(i,j);
     std::shuffle(starts.begin(),starts.end(),trafficRandom);
+    std::vector<Vec3> placed;
+    for(const auto& w:campusWalkers)if(!w.runner&&w.from>=0&&w.length>1e-3f)
+        placed.push_back(w.path[0]+(w.path[1]-w.path[0])*std::clamp(w.dist/w.length,0.f,1.f));
     for(auto& w:campusWalkers)if(!w.runner){
         if(w.from>=0&&walkerSegmentFree(w.from,w.to,w))continue;
-        while(!starts.empty()&&!walkerSegmentFree(starts.back().first,starts.back().second,w))starts.pop_back();
-        if(starts.empty())throw std::runtime_error("Insufficient clear pedestrian paths");
-        const auto [a,b]=starts.back();starts.pop_back();
-        w.from=a;w.to=b;
-        w.path={walkPoints[a],walkPoints[b]};
-        w.length=length(w.path[1]-w.path[0]);
-        w.dist=w.length*std::uniform_real_distribution<float>(.1f,.9f)(trafficRandom);
+        bool ok=false;
+        while(!starts.empty()){
+            const auto [a,b]=starts.back();starts.pop_back();
+            if(!walkerSegmentFree(a,b,w))continue;
+            const Vec3 pa=walkPoints[a],pb=walkPoints[b];
+            const float len=length(pb-pa);
+            if(len<1e-3f)continue;
+            const Vec3 dir=(pb-pa)/len, right{-dir.z,0.f,dir.x};
+            const float d=len*std::uniform_real_distribution<float>(.15f,.85f)(trafficRandom);
+            const Vec3 pos=pa+dir*d+right*.52f;
+            bool clear=true;
+            for(const Vec3& q:placed)if(length(Vec3{pos.x-q.x,0,pos.z-q.z})<2.0f){clear=false;break;}
+            if(!clear)continue;
+            w.from=a;w.to=b;w.path={pa,pb};w.length=len;w.dist=d;w.lateral=.52f;
+            placed.push_back(pos);
+            ok=true;
+            break;
+        }
+        if(!ok){w.from=w.to=-1;w.dist=0;w.length=1.f;}
     }
 }
 
@@ -724,12 +867,22 @@ void Scene::updateExhibits(float dt) {
         const float fwdDist=toPed.x*busDir.x+toPed.z*busDir.z;
         const float latDist=std::abs(toPed.x*(-busDir.z)+toPed.z*busDir.x);
         const float vertDist=std::abs(ped.y-busPos.y);
-        // 若角色复位/起点恰好与车辆重叠，立即将车辆平滑退回斑马线安全距离外。
-        if(vertDist<1.5f && latDist<1.38f && std::abs(fwdDist)<2.8f) {
-            shuttleArcs[b]=std::fmod(shuttleArcs[b]-6.5f+safeLoop,safeLoop);
+        // 若角色复位/起点恰好与车辆重叠，在非暂停状态下将车辆退回安全距离外（且避免与后车重叠）。
+        if(dt>0.f && vertDist<1.5f && latDist<1.38f && std::abs(fwdDist)<2.8f) {
+            const float candidate=std::fmod(shuttleArcs[b]-6.5f+safeLoop,safeLoop);
+            bool backClear=true;
+            const int base=(b>=3) ? 3 : 0;
+            for(int k=0;k<3;++k) {
+                const int other=base+k;
+                if(other==b) continue;
+                const float d=std::fmod(candidate-shuttleArcs[other]+safeLoop,safeLoop);
+                if(d<5.2f || d>safeLoop-5.2f) { backClear=false; break; }
+            }
+            if(backClear) shuttleArcs[b]=candidate;
+            sampleShuttlePose(loop,safeLoop,shuttleArcs[b],busPos,busDir);
             anyPedYield=true;
             shuttleYieldBusIndex=b;
-            shuttleYieldBusPos=center;
+            shuttleYieldBusPos=busPos+Vec3{-busDir.z*.55f,0.f,busDir.x*.55f};
             continue;
         }
         // 仅当行人真正踏入机动车道/斑马线走廊内（latDist < 1.38m）才礼让，站在路边人行道不触发停车。
@@ -747,7 +900,7 @@ void Scene::updateExhibits(float dt) {
                 const int other=base+k;
                 if(other==b) continue;
                 float gap=std::fmod(shuttleArcs[other]-shuttleArcs[b]+safeLoop,safeLoop);
-                if(gap>.1f && gap<5.5f) { yield=true; break; }
+                if((gap>0.f || (gap==0.f && other<b)) && gap<5.5f) { yield=true; break; }
             }
         }
         if(!yield && dt>0.f) {
@@ -760,31 +913,135 @@ void Scene::updateExhibits(float dt) {
             shuttleYieldBusPos=busPos+Vec3{-busDir.z*.55f,0.f,busDir.x*.55f};
         }
     }
-    if(anyPedYield) shuttleYieldTimer=2.8f;
+    if(anyPedYield && dt>0.f) shuttleYieldTimer=2.8f;
     else if(dt>0.f) shuttleYieldTimer=std::max(0.f,shuttleYieldTimer-dt);
 
-    // 校园内往来行人步行推进
+    // 校园内往来行人步行推进：靠右通行 + 迎面错身礼让 + 同向/交叉防碰撞，绝不因碰面而原路返回。
     if(dt>0.f) {
-        for(auto& w : campusWalkers) {
-            w.dist+=w.speed*dt;
-            if(w.runner)w.dist=std::fmod(w.dist,w.length);
-            else while(w.dist>=w.length && w.length>1e-3f){
-                w.dist-=w.length;
-                int next=w.from;
+        const std::size_t nWalk=campusWalkers.size();
+        std::vector<Vec3> wPos(nWalk), wDir(nWalk);
+        std::vector<bool> wActive(nWalk,false);
+        for(std::size_t i=0;i<nWalk;++i) {
+            const auto& w=campusWalkers[i];
+            if(!w.runner && (w.from<0 || w.to<0 || w.to>=int(walkLinks.size()) || w.length<1e-3f)) continue;
+            if(w.runner) continue;
+            const Vec3 dir=(w.path[1]-w.path[0])/w.length;
+            const Vec3 right{-dir.z,0.f,dir.x};
+            wPos[i]=w.path[0]+dir*std::clamp(w.dist,0.f,w.length)+right*w.lateral;
+            wDir[i]=dir;
+            wActive[i]=true;
+        }
+        for(std::size_t i=0;i<nWalk;++i) {
+            auto& w=campusWalkers[i];
+            if(!w.runner && !wActive[i]) continue;
+            float speedScale=1.f;
+            if(!w.runner) {
+                float targetLat=.54f;
+                const Vec3 myPos=wPos[i], myDir=wDir[i];
+                for(std::size_t j=0;j<nWalk;++j) {
+                    if(i==j || !wActive[j]) continue;
+                    const Vec3 d{wPos[j].x-myPos.x,0.f,wPos[j].z-myPos.z};
+                    const float dist2=d.x*d.x+d.z*d.z;
+                    if(dist2>9.0f) continue;
+                    const float dist=std::sqrt(std::max(dist2,1e-6f));
+                    const float fwd=d.x*myDir.x+d.z*myDir.z;
+                    const float sameDir=myDir.x*wDir[j].x+myDir.z*wDir[j].z;
+                    if(fwd>-.20f) {
+                        if(sameDir<-.15f) {
+                            // 迎面来人：双方迅速向各自右侧平滑错身至 0.72m（间距 1.44m），保持行进绝不互相停死或掉头。
+                            targetLat=std::max(targetLat,.72f);
+                            const float latSep=std::abs(d.x*(-myDir.z)+d.z*myDir.x);
+                            if(dist<1.25f && latSep<1.02f && i>j) speedScale=std::min(speedScale,.25f);
+                        } else if(sameDir>.35f) {
+                            // 同向前方有行人：保持礼貌跟行间距，不追尾穿模。
+                            const float latSep=std::abs(d.x*(-myDir.z)+d.z*myDir.x);
+                            if(latSep<1.05f) {
+                                if(dist<1.30f) speedScale=0.f;
+                                else if(dist<1.90f) speedScale=std::min(speedScale,.45f);
+                            }
+                        } else {
+                            // 路口交叉相遇：严格按序号不对称礼让（i>j 礼让先到者），从数学上杜绝互相礼让死锁。
+                            if(dist<1.55f && i>j && fwd>.15f) speedScale=0.f;
+                        }
+                    }
+                }
+                const float nextLat=w.lateral+(targetLat-w.lateral)*(1.f-std::exp(-dt*9.0f));
+                const float candStep=w.speed*speedScale*dt;
+                // 刚性防穿模屏障：任何时刻都不允许向他人靠近至 1.12m 以内；等待时自动切自然站姿，绝不原地踏步。
+                const Vec3 candRight{-myDir.z,0.f,myDir.x};
+                const Vec3 candPos=w.path[0]+myDir*std::min(w.dist+candStep,w.length)+candRight*nextLat;
+                bool tooClose=false;
+                for(std::size_t j=0;j<nWalk;++j) {
+                    if(i==j || !wActive[j]) continue;
+                    const float dx0=wPos[j].x-myPos.x, dz0=wPos[j].z-myPos.z;
+                    const float dx1=wPos[j].x-candPos.x, dz1=wPos[j].z-candPos.z;
+                    const float d0=dx0*dx0+dz0*dz0, d1=dx1*dx1+dz1*dz1;
+                    if(d1<1.12f*1.12f && d1<d0) { tooClose=true; break; }
+                }
+                if(tooClose) {
+                    speedScale=0.f;
+                    // 若短暂僵持超过 0.5s，主动平滑再向右外扩让出通道，从容错开而不穿模。
+                    if(w.yieldTimer>.50f) w.lateral=std::min(.80f,w.lateral+dt*.45f);
+                } else {
+                    w.lateral=nextLat;
+                }
+                if(speedScale<.08f) {
+                    w.yielding=true;
+                    w.yieldTimer+=dt;
+                } else {
+                    w.yielding=false;
+                    w.yieldTimer=0.f;
+                }
+            }
+            const float step=w.speed*speedScale*dt;
+            w.dist+=step;
+            if(w.runner) {
+                w.dist=std::fmod(w.dist,w.length);
+            } else while(w.dist>=w.length && w.length>1e-3f){
+                int next=-1;
                 float best=-10.f;
                 const Vec3 heading=normalize(w.path[1]-w.path[0]);
                 for(int j:walkLinks[w.to]){
-                    if(j==w.from||!walkerSegmentFree(w.to,j,w))continue;
-                    float score=dot(heading,normalize(walkPoints[j]-w.path[1]))+
+                    if(j==w.from || !walkerSegmentFree(w.to,j,w)) continue;
+                    const Vec3 nextDir=normalize(walkPoints[j]-w.path[1]);
+                    const Vec3 nextRight{-nextDir.z,0.f,nextDir.x};
+                    const Vec3 turnPos=w.path[1]+nextRight*w.lateral;
+                    bool turnClear=true;
+                    for(std::size_t k=0;k<nWalk;++k) {
+                        if(k==i || !wActive[k]) continue;
+                        const float dx=wPos[k].x-turnPos.x, dz=wPos[k].z-turnPos.z;
+                        if(dx*dx+dz*dz<1.12f*1.12f) { turnClear=false; break; }
+                    }
+                    if(!turnClear) continue;
+                    float score=dot(heading,nextDir)+
                                 std::uniform_real_distribution<float>(0.f,1.25f)(trafficRandom);
                     if(score>best){best=score;next=j;}
                 }
+                if(next<0) {
+                    // 路口所有前向分支均被占用时自然站立礼让（切静立站姿，绝不原地踏步）；仅真断头节点才折返。
+                    if(walkLinks[w.to].size()>1) {
+                        w.dist=w.length-.01f;
+                        w.yielding=true;
+                        w.yieldTimer+=dt;
+                        break;
+                    }
+                    next=w.from;
+                }
+                w.dist-=w.length;
                 w.from=w.to; w.to=next;
                 w.path[0]=w.path[1];
                 w.path[1]=walkPoints[next];
                 w.length=length(w.path[1]-w.path[0]);
+                w.yielding=false;
+                w.yieldTimer=0.f;
             }
-            w.phase=std::fmod(w.phase+w.speed*dt*(w.runner?3.3f:4.2f),2.f*pi);
+            if(!w.runner && w.from>=0 && w.to>=0 && w.length>1e-3f) {
+                const Vec3 nd=(w.path[1]-w.path[0])/w.length;
+                const Vec3 nr{-nd.z,0.f,nd.x};
+                wPos[i]=w.path[0]+nd*std::clamp(w.dist,0.f,w.length)+nr*w.lateral;
+                wDir[i]=nd;
+            }
+            w.phase=std::fmod(w.phase+step*(w.runner?3.3f:4.2f),2.f*pi);
         }
         // 十字路口 28 秒交通信号周期：0~12s 东西绿 / 12~14s 东西黄 / 14~26s 南北绿 / 26~28s 南北黄
         trafficClock=std::fmod(trafficClock+dt,28.f);
@@ -801,7 +1058,7 @@ void Scene::updateExhibits(float dt) {
                 for(size_t j=0;j<cityVehicles.size();++j) {
                     if(i==j || cityVehicles[j].route!=v.route) continue;
                     const float gap=cityVehicles[j].arc-v.arc;
-                    if(gap>.1f && gap<6.2f) { stop=true; break; }
+                    if((gap>0.f || (gap==0.f && j<i)) && gap<6.2f) { stop=true; break; }
                 }
             }
             if(!stop) {
@@ -927,22 +1184,36 @@ void Scene::composeExhibits() {
         }
         outPos=pts.front(); outDir={0,0,1};
     };
+    const bool riggedCrowd=people.size()>8;
     for(const auto& w : campusWalkers) {
+        if(!w.runner && (w.from<0 || w.to<0)) {
+            nodes[w.root].local=translation({0,-350.f,0});
+            continue;
+        }
         Vec3 pos, dir;
         samplePolyline(w.path,w.dist,pos,dir);
+        const Vec3 right{-dir.z,0.f,dir.x};
+        const float lat=w.runner ? 0.f : w.lateral;
         const float yaw=std::atan2(dir.x,dir.z);
-        const float bob=std::abs(std::sin(w.phase))*(w.runner?.075f:.028f);
-        nodes[w.root].local=translation(pos+Vec3{0,bob,0})*rotationY(yaw)*rotationX(w.runner?.12f:0.f);
-        const float legSwing=std::sin(w.phase)*(w.runner?.84f:.44f);
-        const float armSwing=std::sin(w.phase)*(w.runner?.72f:.36f);
-        const Vec3 ll=Vec3{nodes[w.leftLeg].local.m[12],nodes[w.leftLeg].local.m[13],nodes[w.leftLeg].local.m[14]};
-        const Vec3 rl=Vec3{nodes[w.rightLeg].local.m[12],nodes[w.rightLeg].local.m[13],nodes[w.rightLeg].local.m[14]};
-        const Vec3 la=Vec3{nodes[w.leftArm].local.m[12],nodes[w.leftArm].local.m[13],nodes[w.leftArm].local.m[14]};
-        const Vec3 ra=Vec3{nodes[w.rightArm].local.m[12],nodes[w.rightArm].local.m[13],nodes[w.rightArm].local.m[14]};
-        nodes[w.leftLeg].local=translation(ll)*rotationX(legSwing);
-        nodes[w.rightLeg].local=translation(rl)*rotationX(-legSwing);
-        nodes[w.leftArm].local=translation(la)*rotationX(-armSwing);
-        nodes[w.rightArm].local=translation(ra)*rotationX(armSwing);
+        const float bob=riggedCrowd ? 0.f : std::abs(std::sin(w.phase))*(w.runner?.075f:.028f);
+        nodes[w.root].local=translation(pos+right*lat+Vec3{0,bob,0})*rotationY(yaw)*rotationX((!riggedCrowd && w.runner)?.12f:0.f);
+        if(riggedCrowd && !w.runner && w.walkAnchor>=0 && w.idleAnchor>=0) {
+            // 礼让暂停时瞬切自然站姿，行进时切回步行骨骼，彻底杜绝原地踏步。
+            nodes[w.walkAnchor].local=w.yielding ? scaling({0.f,0.f,0.f}) : w.normPose;
+            nodes[w.idleAnchor].local=w.yielding ? w.normPose : scaling({0.f,0.f,0.f});
+        }
+        if(!riggedCrowd) {
+            const float legSwing=std::sin(w.phase)*(w.runner?.84f:.44f);
+            const float armSwing=std::sin(w.phase)*(w.runner?.72f:.36f);
+            const Vec3 ll=Vec3{nodes[w.leftLeg].local.m[12],nodes[w.leftLeg].local.m[13],nodes[w.leftLeg].local.m[14]};
+            const Vec3 rl=Vec3{nodes[w.rightLeg].local.m[12],nodes[w.rightLeg].local.m[13],nodes[w.rightLeg].local.m[14]};
+            const Vec3 la=Vec3{nodes[w.leftArm].local.m[12],nodes[w.leftArm].local.m[13],nodes[w.leftArm].local.m[14]};
+            const Vec3 ra=Vec3{nodes[w.rightArm].local.m[12],nodes[w.rightArm].local.m[13],nodes[w.rightArm].local.m[14]};
+            nodes[w.leftLeg].local=translation(ll)*rotationX(legSwing);
+            nodes[w.rightLeg].local=translation(rl)*rotationX(-legSwing);
+            nodes[w.leftArm].local=translation(la)*rotationX(-armSwing);
+            nodes[w.rightArm].local=translation(ra)*rotationX(armSwing);
+        }
     }
 
     // 十字路口红绿灯实时发光切换
@@ -996,6 +1267,18 @@ void Scene::resetSwans() {
         swanHeadings[i]=std::atan2(delta.x,delta.y);
         swanTimers[i]=std::uniform_real_distribution<float>(8.f,16.f)(swanRandom);
     }
+}
+
+Vec3 Scene::shuttlePosition(int index) const {
+    const int b=std::clamp(index,0,int(shuttles.size())-1);
+    const Mat4& m=nodes[shuttles[b]].local;
+    return {m.m[12],m.m[13],m.m[14]};
+}
+
+Vec3 Scene::shuttleDirection(int index) const {
+    const int b=std::clamp(index,0,int(shuttles.size())-1);
+    const Mat4& m=nodes[shuttles[b]].local;
+    return normalize({m.m[8],0.f,m.m[10]});
 }
 
 } // namespace campus

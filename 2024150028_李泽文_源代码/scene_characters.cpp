@@ -48,6 +48,136 @@ void Scene::buildCharacters(const std::filesystem::path&directory){
     add(nilou?"nilou":"dancer","骨骼舞者",5,softActors[0],1.66f);
     add("swimmer_male","北夏馆骨骼泳者",6,swimActors[0],1.72f);
     add("swimmer_female","南秋馆骨骼泳者",7,swimActors[1],1.66f);
+
+    // 校园行人采用 6 套写实 CC0 真实人体穿搭骨骼（卫衣男生、夹克短靴女生、衬衫男生、半身裙麻花辫女生、长裙长发女生、马尾休闲女生）
+    // + 2 套操场男女跑者骨骼（采用真实 Jog_Fwd_Loop 跑步动作），全员使用自然 PBR 材质（非二次元）+ 12 套自然校园配色与双肩包配饰；
+    // 同时为每套步行原型额外预烘焙零开销静态站姿（idle_breathe），礼让等待时自动切为自然站立，彻底杜绝原地踏步。
+    struct CrowdProto { const char* file; const char* fallback; int kind; float height; };
+    const std::array<CrowdProto,8> crowdProtos{{
+        {"student_hoodie_m", "athlete_male",   10, 1.75f},
+        {"student_jacket_f", "athlete_female", 11, 1.63f},
+        {"student_shirt_m",  "athlete_male",   12, 1.74f},
+        {"student_skirt_f",  "dancer",         13, 1.64f},
+        {"guide_dress",      "guide_dress",    14, 1.66f},
+        {"dancer",           "dancer",         15, 1.65f},
+        {"athlete_male",     "athlete_male",   16, 1.75f},
+        {"athlete_female",   "athlete_female", 17, 1.67f}
+    }};
+    struct SharedRig {
+        std::shared_ptr<const CharacterAsset> asset;
+        std::vector<int> meshes;
+        std::vector<int> idleMeshes;
+        std::vector<int> baseMaterials;
+        float factor=1.f;
+    };
+    std::array<SharedRig,8> rigs{};
+    for(std::size_t p=0;p<crowdProtos.size();++p){
+        const auto& cp=crowdProtos[p];
+        const bool hasPrimary=std::filesystem::exists(directory/(std::string(cp.file)+".skin"));
+        const char* chosen=hasPrimary ? cp.file : cp.fallback;
+        auto& asset=assets[chosen];
+        if(!asset) asset=CharacterAsset::load(directory/(std::string(chosen)+".skin"));
+        const float factor=cp.height/asset->height();
+        people.emplace_back(asset,cp.kind,-1,-1,factor);
+        auto& person=people.back();
+        rigs[p].asset=asset;
+        rigs[p].factor=factor;
+        // 预先生成静态站姿网格（用于行人礼让暂停时自然站立，零逐帧蒙皮开销）。
+        CharacterPose idlePose(asset);
+        if(p<6) idlePose.sample("idle_breathe",0.f);
+        for(std::size_t i=0;i<asset->parts.size();++i){
+            const auto& partData=asset->parts[i];
+            int textureIndex=0;
+            if(!partData.texture.empty()){
+                auto found=std::find(textures.begin(),textures.end(),partData.texture);
+                if(found==textures.end()){textures.push_back(partData.texture);textureIndex=int(textures.size()-1);}
+                else textureIndex=int(found-textures.begin());
+            }
+            Material mat;mat.tint=partData.tint;mat.roughness=partData.roughness;mat.texture=textureIndex;
+            mat.surface=partData.alphaCut?Decal:Matte;
+            mat.toon=false; // 真实校园学生采用自然 PBR 肤色与织物光照，不套二次元卡通着色。
+            const int matId=int(materials.size());materials.push_back(mat);
+            const int meshId=int(shapes.size());shapes.push_back(person.pose.skin(i,0));
+            person.meshes.push_back(meshId);
+            rigs[p].meshes.push_back(meshId);
+            rigs[p].baseMaterials.push_back(matId);
+            if(p<6){
+                const int idleId=int(shapes.size());
+                shapes.push_back(idlePose.skin(i,0));
+                rigs[p].idleMeshes.push_back(idleId);
+            }
+        }
+    }
+    // 12 套自然写实大学校园穿搭色板（深黑/栗棕/暖褐发色 + 藏青/米白/军绿/酒红/牛仔蓝/灰褐/雾蓝/姜黄衣物），脸部皮肤保持原色自然。
+    struct StylePalette { Vec3 hairTint; Vec3 topTint; Vec3 botTint; };
+    const std::array<StylePalette,12> palettes{{
+        {{.90f,.88f,.86f}, {1.00f,1.00f,1.00f}, {.95f,.95f,1.00f}}, // 原色经典
+        {{1.15f,.92f,.78f}, {.72f,.82f,.96f},   {.84f,.86f,.90f}},  // 栗棕发 + 雾霾蓝
+        {{.85f,.82f,.80f}, {1.08f,.98f,.86f},   {.76f,.80f,.88f}},  // 深黑发 + 燕麦米白
+        {{1.08f,.86f,.72f}, {.76f,.92f,.80f},   {.82f,.82f,.86f}},  // 暖褐发 + 军绿/牛油果
+        {{.88f,.85f,.84f}, {1.06f,.76f,.76f},   {.78f,.82f,.92f}},  // 深发 + 复古酒红/砖红
+        {{1.12f,.90f,.74f}, {.88f,.86f,.94f},   {.88f,.84f,.80f}},  // 棕发 + 浅灰紫
+        {{.84f,.84f,.86f}, {1.08f,.92f,.72f},   {.74f,.78f,.88f}},  // 乌黑发 + 暖驼/卡其
+        {{1.04f,.84f,.70f}, {.70f,.88f,.92f},   {.86f,.84f,.82f}},  // 浅栗发 + 浅青灰
+        {{.92f,.88f,.85f}, {.96f,.96f,.94f},    {.72f,.76f,.84f}},  // 自然发 + 简约白/深灰
+        {{1.18f,.95f,.78f}, {1.02f,.82f,.88f},  {.80f,.84f,.92f}},  // 浅棕发 + 莫兰迪豆沙
+        {{.86f,.84f,.82f}, {.78f,.84f,.76f},    {.86f,.82f,.76f}},  // 深发 + 鼠尾草绿
+        {{1.05f,.88f,.76f}, {.82f,.78f,.92f},   {.76f,.80f,.86f}}   // 褐发 + 学院靛紫
+    }};
+    const std::array<int,4> packMats{{
+        customMaterial(0x2c323d,.86f,0.f), customMaterial(0x4b5d4e,.86f,0.f),
+        customMaterial(0x6e4a3a,.86f,0.f), customMaterial(0x364966,.86f,0.f)
+    }};
+    for(std::size_t wi=0;wi<campusWalkers.size();++wi){
+        auto& w=campusWalkers[wi];
+        const int oldCount=int(nodes.size());
+        for(int ni=w.root+1;ni<oldCount;++ni)
+            if(descendant(ni,w.root)) nodes[ni].geometry=-1;
+        const std::size_t protoIdx=w.runner ? (6+(wi%2)) : (wi%6);
+        const auto& rig=rigs[protoIdx];
+        const float hMul=.94f+.12f*float(wi%5)/4.f;
+        const float f=rig.factor*hMul;
+        const Mat4 norm=scaling({f,f,f})*translation({0,-rig.asset->floor,0});
+        w.normPose=norm;
+        const int anchor=group(w.runner?"骨骼田径跑者":"骨骼校园行人",w.root,norm,true);
+        w.walkAnchor=anchor;
+        int idleAnchor=-1;
+        if(!w.runner && !rig.idleMeshes.empty()){
+            idleAnchor=group("骨骼校园行人站姿",w.root,scaling({0.f,0.f,0.f}),true);
+            w.idleAnchor=idleAnchor;
+        }
+        const auto& pal=palettes[wi%palettes.size()];
+        for(std::size_t i=0;i<rig.meshes.size();++i){
+            const auto& partData=rig.asset->parts[i];
+            int matId=rig.baseMaterials[i];
+            const std::string& pn=partData.name;
+            const bool isFaceSkin=pn=="base" || pn.find("body")!=std::string::npos || pn.find("head")!=std::string::npos ||
+                                  pn.find("face")!=std::string::npos || pn.find("eye")!=std::string::npos ||
+                                  pn.find("Eyebrow")!=std::string::npos || pn.find("Eyelash")!=std::string::npos ||
+                                  pn.find("Teeth")!=std::string::npos || pn.find("Tongue")!=std::string::npos;
+            const bool isHair=pn.find("Hair")!=std::string::npos || pn.find("hair")!=std::string::npos;
+            const bool isBottom=pn.find("jeans")!=std::string::npos || pn.find("shorts")!=std::string::npos ||
+                                pn.find("skirt")!=std::string::npos || pn.find("shoes")!=std::string::npos ||
+                                pn.find("boots")!=std::string::npos;
+            if(!isFaceSkin){
+                const Vec3 mul=isHair ? pal.hairTint : (isBottom ? pal.botTint : pal.topTint);
+                Material m=materials[matId];
+                m.tint={std::clamp(m.tint.x*mul.x,0.f,1.15f),
+                        std::clamp(m.tint.y*mul.y,0.f,1.15f),
+                        std::clamp(m.tint.z*mul.z,0.f,1.15f)};
+                matId=int(materials.size());
+                materials.push_back(m);
+            }
+            part(anchor,"校园行人骨骼 / "+partData.name,rig.meshes[i],matId,identity(),!partData.alphaCut);
+            if(idleAnchor>=0 && i<rig.idleMeshes.size())
+                part(idleAnchor,"校园行人站姿 / "+partData.name,rig.idleMeshes[i],matId,identity(),!partData.alphaCut);
+        }
+        // 约 45% 的步行学生背着简约帆布双肩包，强化大学校园实景氛围。
+        if(!w.runner && (wi%9<4)){
+            const int pm=packMats[wi%packMats.size()];
+            box(w.root,"校园双肩包",{0,1.18f*hMul,-.155f*hMul},{.24f*hMul,.34f*hMul,.12f*hMul},pm);
+        }
+    }
 }
 
 void Scene::composeCharacters(){
@@ -57,8 +187,30 @@ void Scene::composeCharacters(){
         if((kind==1||kind==2)&&softFloor!=2)continue;
         if((kind==3||kind==4)&&softFloor!=3)continue;
         if(kind==5&&softFloor!=1)continue;
-        if(kind>=6&&!swimming[kind-6].open)continue;
+        if((kind==6||kind==7)&&!swimming[kind-6].open)continue;
         auto&pose=person.pose;const float factor=person.scale;
+        if(kind>=10){
+            const bool isRunner=(kind>=16);
+            const float phaseOffset=float(kind-10)*.29f;
+            const bool hasRun=isRunner && std::any_of(pose.asset->clips.begin(),pose.asset->clips.end(),[](const CharacterClip&c){return c.name=="run";});
+            const float rate=isRunner ? (hasRun ? 1.15f : 1.55f) : 1.0f;
+            const float cTime=characterTime*rate+phaseOffset;
+            pose.sample(hasRun ? "run" : "walk",cTime);
+            float lowest=std::numeric_limits<float>::max();
+            for(std::size_t i=0;i<person.meshes.size();++i){
+                auto& vertices=shapes[person.meshes[i]];
+                pose.skinInto(i,cTime,vertices);
+                const auto& name=pose.asset->parts[i].name;
+                if(name.find("shoes")!=std::string::npos||name.find("boots")!=std::string::npos||pose.asset->clips.empty())
+                    for(const auto& v:vertices) lowest=std::min(lowest,v.p.y);
+            }
+            const float corr=lowest<std::numeric_limits<float>::max()?pose.asset->floor-lowest:0.f;
+            for(std::size_t i=0;i<person.meshes.size();++i){
+                if(corr!=0.f) for(auto& v:shapes[person.meshes[i]]) v.p.y+=corr;
+                dynamicShapes.push_back(person.meshes[i]);
+            }
+            continue;
+        }
         const auto modelPoint=[&](Vec3 p){return p/factor+Vec3{0,pose.asset->floor,0};};
         float clock=kind==0?characterTime:kind>=6?swimming[kind-6].clock:softClock;
         const bool authoredGuide=kind==0&&std::any_of(pose.asset->clips.begin(),pose.asset->clips.end(),[](const CharacterClip&c){return c.name=="run"&&c.stride>0;});
@@ -129,9 +281,9 @@ void Scene::composeCharacters(){
             const auto toModel=[&](Vec3 world){return transformPoint(inverseYaw,world-rootPosition)/factor+Vec3{0,pose.asset->floor,0};};
             if(length(rootPosition-person.previousRoot)>1.f)for(auto&foot:person.feet)foot.planted=false;
             person.previousRoot=rootPosition;
-            float contact=.6f;
-            for(const auto&clip:pose.asset->clips)if(clip.name=="walk")contact=clip.contact*(1-runningBlend);
-            for(const auto&clip:pose.asset->clips)if(clip.name=="run")contact+=clip.contact*runningBlend;
+            float walkContact=.6f,runContact=.6f;
+            for(const auto&clip:pose.asset->clips){if(clip.name=="walk")walkContact=clip.contact;if(clip.name=="run")runContact=clip.contact;}
+            const float contact=walkContact*(1-runningBlend)+runContact*runningBlend;
             for(int i=0;i<2;++i){
                 const auto&sole=pose.asset->soles[i];if(sole.bone<0)continue;auto&foot=person.feet[i];
                 const std::string side=i==0?"l":"r";
@@ -154,6 +306,8 @@ void Scene::composeCharacters(){
                 goalWorld.y+=std::clamp(vertical,-.18f,.18f);
                 const Vec3 delta=toModel(goalWorld)-toModel(centre),ankle=pose.position("foot_"+side),hip=pose.position("thigh_"+side);
                 Vec3 pole=pose.position("calf_"+side)-hip;
+                const Vec3 legDir=normalize(ankle-hip);
+                if(length(pole-legDir*dot(pole,legDir))<.02f)pole={0,0,1};
                 // Contact correction changes the limb endpoint, while retaining the authored ankle roll.
                 pose.solveLimb("thigh_"+side,"calf_"+side,"foot_"+side,ankle+delta,pole,true);
                 heel=transformPoint(model,transformPoint(pose.world[sole.bone],sole.heel));toe=transformPoint(model,transformPoint(pose.world[sole.bone],sole.toe));

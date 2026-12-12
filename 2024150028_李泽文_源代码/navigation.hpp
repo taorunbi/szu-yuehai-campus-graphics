@@ -189,7 +189,8 @@ inline Graph makeGraph() {
     std::array<std::size_t,62> approachSegment{}; std::array<float,62> approachT{};
     for(std::size_t k=0;k<hints.size();++k) {
         float best=std::numeric_limits<float>::infinity();
-        const bool isBridge=landmarks[k].point.x==bridgeCenter.x||landmarks[k].point.x==newBridgeCenter.x;
+        const bool isBridge=(landmarks[k].point.x==bridgeCenter.x&&landmarks[k].point.y==bridgeCenter.y)||
+                            (landmarks[k].point.x==newBridgeCenter.x&&landmarks[k].point.y==newBridgeCenter.y);
         const int bank=landmarks[k].area==Area::South?1:0;
         const Vec3 hint=at(hints[k],.11f);
         for(std::size_t j=0;j<g.segments.size();++j) {
@@ -214,6 +215,7 @@ inline Graph makeGraph() {
         }
     }
     for(std::size_t k=0;k<hints.size();++k) {
+        if(approachSegment[k]>=g.segments.size()) { g.approaches[k]=-1; continue; }
         auto p=on(g.segments[approachSegment[k]],approachT[k]); if(p.y<.14f)p.y=.11f;
         g.approaches[k]=g.node(p);
     }

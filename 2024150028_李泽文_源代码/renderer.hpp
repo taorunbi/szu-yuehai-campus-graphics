@@ -42,6 +42,8 @@ struct RenderConfig {
     bool reflection=true;
     bool wind=true;
     bool wireframe=false;
+    bool showPip=true;
+    float timeOfDay=9.5f;
 };
 
 class Renderer {
@@ -51,6 +53,8 @@ public:
     void render(const Scene& scene,const Camera& camera,int w,int h,float time,float evening,
                 bool openBridge,const RenderConfig& config={});
     const RenderStats& stats() const { return frameStats; }
+    GLuint shadowMapTexture() const { return depthTexture; }
+    GLuint mirrorMapTexture() const { return mirrorTexture; }
 
 private:
     struct GpuShape { GLuint array{}, buffer{}; GLsizei count{}; Bounds bounds{}; };

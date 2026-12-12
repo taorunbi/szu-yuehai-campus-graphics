@@ -48,10 +48,16 @@ std::shared_ptr<const CharacterAsset>CharacterAsset::load(const std::filesystem:
     for(unsigned i=0;i<bones;++i){CharacterBone b;b.name=r.string();b.parent=r.value<int>();b.rest=r.value<BoneTransform>();b.inverseBind=r.value<Mat4>();
         if(b.parent< -1||b.parent>=int(i))throw std::runtime_error("Character skeleton is not topologically ordered");
         const float*values=reinterpret_cast<const float*>(&b.rest);for(int k=0;k<10;++k)if(!finite(values[k]))throw std::runtime_error("Nonfinite bone transform");
-        for(float v:b.inverseBind.m)if(!finite(v))throw std::runtime_error("Nonfinite inverse bind matrix");a->bones.push_back(std::move(b));}
+        {float q2=0;for(int k=0;k<4;++k)q2+=b.rest.q[k]*b.rest.q[k];if(q2<1e-12f)throw std::runtime_error("Invalid rest bone quaternion");}
+        for(float v:b.inverseBind.m)if(!finite(v))throw std::runtime_error("Nonfinite inverse bind matrix");
+        if(std::abs(b.inverseBind.m[15])<1e-6f)throw std::runtime_error("Singular inverse bind matrix");
+        a->bones.push_back(std::move(b));}
     for(unsigned i=0;i<parts;++i){CharacterPart p;p.name=r.string();p.texture=r.string();
         if(p.texture.find("..")!=std::string::npos||(!p.texture.empty()&&p.texture.rfind("characters/textures/",0)!=0&&p.texture.rfind("characters/local_nilou/",0)!=0))throw std::runtime_error("Unsafe character texture path");
-        p.tint=r.value<Vec3>();p.roughness=r.value<float>();p.alphaCut=r.value<unsigned>()!=0;p.cloth=r.value<unsigned>();const unsigned n=r.count(150000),indices=r.count(600000);
+        p.tint=r.value<Vec3>();p.roughness=r.value<float>();
+        if(!finite(p.tint.x)||!finite(p.tint.y)||!finite(p.tint.z)||!finite(p.roughness))throw std::runtime_error("Nonfinite character material");
+        p.roughness=std::clamp(p.roughness,0.f,1.f);
+        p.alphaCut=r.value<unsigned>()!=0;p.cloth=r.value<unsigned>();const unsigned n=r.count(150000),indices=r.count(600000);
         if(n==0||indices%3)throw std::runtime_error("Invalid character triangle mesh");r.array(p.vertices,n);r.array(p.indices,indices);
         for(auto&v:p.vertices){float sum=0;for(int k=0;k<4;++k){if(v.joints[k]>=bones||!finite(v.weights[k])||v.weights[k]<0)throw std::runtime_error("Invalid skin weight");sum+=v.weights[k];}if(sum<1e-5f)throw std::runtime_error("Zero skin weights");for(float&w:v.weights)w/=sum;
             const float*data=reinterpret_cast<const float*>(&v);for(int k=0;k<8;++k)if(!finite(data[k]))throw std::runtime_error("Nonfinite character vertex");}
@@ -59,7 +65,8 @@ std::shared_ptr<const CharacterAsset>CharacterAsset::load(const std::filesystem:
     for(unsigned i=0;i<clips;++i){CharacterClip c;c.name=r.string();c.fps=r.value<float>();c.frameCount=r.count(2000);if(v3){c.stride=r.value<float>();c.contact=r.value<float>();}
         if(!finite(c.stride)||c.stride<0||c.stride>10||!finite(c.contact)||c.contact<=0||c.contact>1)throw std::runtime_error("Invalid locomotion metadata");
         if(!finite(c.fps)||c.fps<1||c.fps>240||c.frameCount<2)throw std::runtime_error("Invalid character animation");r.array(c.frames,c.frameCount*bones);
-        for(auto&f:c.frames){const float*data=reinterpret_cast<const float*>(&f);for(int k=0;k<10;++k)if(!finite(data[k]))throw std::runtime_error("Nonfinite animation key");}a->clips.push_back(std::move(c));}
+        for(auto&f:c.frames){const float*data=reinterpret_cast<const float*>(&f);for(int k=0;k<10;++k)if(!finite(data[k]))throw std::runtime_error("Nonfinite animation key");
+            float q2=0;for(int k=0;k<4;++k)q2+=f.q[k]*f.q[k];if(q2<1e-12f)throw std::runtime_error("Invalid animation key quaternion");}a->clips.push_back(std::move(c));}
     if(r.remaining!=0)throw std::runtime_error("Unexpected trailing character data");
     // Contact points come from the weighted shoe soles, never the skirt/body minimum.
     for(int side=0;side<2;++side){auto&sole=a->soles[side];const std::string name=side==0?"foot_l":"foot_r";
@@ -83,7 +90,7 @@ CharacterPose::CharacterPose(std::shared_ptr<const CharacterAsset>a):asset(std::
     for(int i=0;i<int(asset->bones.size());++i){boneLookup.emplace(asset->bones[i].name,i);for(int p=i;p>=0;p=asset->bones[p].parent)descendants[p].push_back(i);}reset();
 }
 void CharacterPose::compose(const std::vector<BoneTransform>&local){world.resize(local.size());for(std::size_t i=0;i<local.size();++i){world[i]=matrix(local[i]);int p=asset->bones[i].parent;if(p>=0)world[i]=world[p]*world[i];}skinDirty=true;}
-void CharacterPose::reset(){std::vector<BoneTransform>local;for(const auto&b:asset->bones)local.push_back(b.rest);compose(local);}
+void CharacterPose::reset(){sampleA.resize(asset->bones.size());for(std::size_t i=0;i<sampleA.size();++i)sampleA[i]=asset->bones[i].rest;compose(sampleA);}
 void CharacterPose::interpolate(const std::string&name,float time,bool normalized,std::vector<BoneTransform>&local)const{
     if(!finite(time))throw std::runtime_error("Nonfinite animation time");
     local.resize(asset->bones.size());
@@ -98,8 +105,10 @@ void CharacterPose::locomotion(float phase,float idleTime,float moving,float run
     interpolate("idle_breathe",idleTime,false,sampleA);interpolate("walk",phase,true,sampleB);interpolate("run",phase,true,sampleC);blended.resize(asset->bones.size());
     const float wa=1-moving,wb=moving*(1-running),wc=moving*running;
     for(std::size_t i=0;i<blended.size();++i){auto&a=sampleA[i];auto&b=sampleB[i];auto&c=sampleC[i];auto&v=blended[i];v.t=a.t*wa+b.t*wb+c.t*wc;v.s=a.s*wa+b.s*wb+c.s*wc;
-        float ab=0,ac=0;for(int k=0;k<4;++k){ab+=a.q[k]*b.q[k];ac+=a.q[k]*c.q[k];}float n=0;
-        for(int k=0;k<4;++k){v.q[k]=a.q[k]*wa+b.q[k]*wb*(ab<0?-1.f:1.f)+c.q[k]*wc*(ac<0?-1.f:1.f);n+=v.q[k]*v.q[k];}for(float&q:v.q)q/=std::sqrt(std::max(n,1e-12f));}
+        const auto&ref=(wa>=wb&&wa>=wc)?a:(wb>=wc?b:c);
+        float sa=0,sb=0,sc=0;for(int k=0;k<4;++k){sa+=ref.q[k]*a.q[k];sb+=ref.q[k]*b.q[k];sc+=ref.q[k]*c.q[k];}float n=0;
+        for(int k=0;k<4;++k){v.q[k]=a.q[k]*wa*(sa<0?-1.f:1.f)+b.q[k]*wb*(sb<0?-1.f:1.f)+c.q[k]*wc*(sc<0?-1.f:1.f);n+=v.q[k]*v.q[k];}
+        if(n<1e-10f){for(int k=0;k<4;++k)v.q[k]=ref.q[k];}else{const float inv=1.f/std::sqrt(n);for(float&q:v.q)q*=inv;}}
     compose(blended);
 }
 int CharacterPose::bone(const std::string&name)const{auto found=boneLookup.find(name);if(found!=boneLookup.end())return found->second;throw std::runtime_error("Missing character bone: "+name);}
@@ -110,9 +119,11 @@ void CharacterPose::aim(int joint,int child,Vec3 target){Vec3 p=origin(world[joi
 void CharacterPose::solveLimb(const std::string&upper,const std::string&lower,const std::string&end,Vec3 target,Vec3 pole,bool preserveEndRotation){
     int a=bone(upper),b=bone(lower),c=bone(end);Vec3 start=origin(world[a]);float l1=length(origin(world[b])-start),l2=length(origin(world[c])-origin(world[b]));
     const Mat4 endBefore=world[c];
-    Vec3 delta=target-start;float reach=std::clamp(length(delta),std::abs(l1-l2)+.001f,l1+l2-.001f);Vec3 direction=normalize(delta);target=start+direction*reach;
+    Vec3 delta=target-start;const float minR=std::abs(l1-l2)+.001f,maxR=std::max(minR,l1+l2-.001f);
+    float reach=std::clamp(length(delta),minR,maxR);Vec3 direction=normalize(delta);target=start+direction*reach;
     float along=(l1*l1-l2*l2+reach*reach)/(2*reach),height=std::sqrt(std::max(0.f,l1*l1-along*along));
-    Vec3 bend=pole-direction*dot(pole,direction);if(length(bend)<.001f)bend=cross(direction,{0,0,1});
+    Vec3 bend=pole-direction*dot(pole,direction);
+    if(length(bend)<.001f){const Vec3 fallback=std::abs(direction.z)<.9f?Vec3{0,0,1}:Vec3{1,0,0};bend=fallback-direction*dot(fallback,direction);}
     Vec3 elbow=start+direction*along+normalize(bend)*height;aim(a,b,elbow);aim(b,c,target);
     if(preserveEndRotation){Mat4 inverse=identity(),desired=endBefore;for(int row=0;row<3;++row)for(int col=0;col<3;++col)inverse.m[col*4+row]=world[c].m[row*4+col];desired.m[12]=desired.m[13]=desired.m[14]=0;Vec3 p=origin(world[c]);transformSubtree(c,translation(p)*desired*inverse*translation(p*-1));}
 }

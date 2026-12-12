@@ -11,7 +11,8 @@ enum class Action {
     Map, MapFilter, SelectLandmark, EnterLandmark, Route, AutoWalk, UseExhibit,
     HandTool, MapZoom, MapReset, Satellite, SoftFloor, PlayMotion, SwimLane,
     RouteStart, RouteEnd, PlanRoute, Explore, TableHit,
-    ToggleDebug, TogglePbr, ToggleShadows, ToggleReflection, ToggleWind, ToggleWireframe, Cinema, CameraAngle, RestartWalk
+    ToggleDebug, TogglePbr, ToggleShadows, ToggleReflection, ToggleWind, ToggleWireframe, Cinema, CameraAngle, RestartWalk,
+    ShuttleRide, NextShuttle, ShuttlePov, ToggleAutoTime, TimeEarlier, TimeLater, TogglePip
 };
 struct Command { Action action=Action::None; int index=-1; };
 
@@ -45,6 +46,10 @@ struct HudState {
     int sceneDepth=0, nodeCount=0;
     bool cinema=false, cameraManual=false, cameraBlocked=false;
     int cameraAngle=0;
+    int shuttleIndex=0;
+    bool shuttleCabinPov=true;
+    float timeOfDay=9.5f;
+    bool autoTime=false;
 };
 
 class Hud {

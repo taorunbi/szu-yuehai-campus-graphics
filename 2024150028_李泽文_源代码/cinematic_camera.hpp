@@ -9,7 +9,7 @@ class CinematicCamera {
 public:
  void enter(){
   ready=false;manualControl=false;director=false;failed=done=holding=false;
-  clock=arrival=0;angleIndex=0;shot=0;prevShot=-1;
+  clock=arrival=0;angleIndex=0;shot=0;prevShot=-1;cuts=0;previousRoot={};value={};
   bearing=bearingVel=0;
   actorSpeed=speedVel=0;
   slopeAngle=slopeVel=0;
@@ -235,7 +235,7 @@ public:
       (!path->customRouteActive() && path->route()==plan::Route::NewBridge));
   const bool descent=path&&!path->customRouteActive()&&path->route()==plan::Route::Bridge&&
                       (director||done)&&path->guideProgress()>.535f;
-  if((bridgeTrack||descent) && (!manualControl || !q.safe(raw,root,aspect))){
+  if((bridgeTrack||descent) && !manualControl){
    const float progress=path->guideProgress();
    const bool staged=(director||done)&&!path->customRouteActive();
    const bool mainSpan=staged&&path->route()==plan::Route::Bridge;
@@ -392,7 +392,7 @@ public:
      const float curDist=std::max(1.4f,length(dCur)), tarDist=std::max(1.4f,length(dTar));
      const float curElev=std::atan2(dCur.y,std::max(1e-4f,std::sqrt(dCur.x*dCur.x+dCur.z*dCur.z)));
      const float tarElev=std::atan2(dTar.y,std::max(1e-4f,std::sqrt(dTar.x*dTar.x+dTar.z*dTar.z)));
-     const float maxArc=radians(std::max(2.5f,150.f*dt));
+     const float maxArc=radians(std::clamp(150.f*dt,.8f,8.f));
      const float stepDir=std::remainder(tarAz-curAz,2.f*pi)>0?1.f:-1.f;
      const float stepAz=std::remainder(curAz+stepDir*std::min(angGap,maxArc),2.f*pi);
      const float frac=std::min(1.f,maxArc/std::max(1e-4f,angGap));
@@ -415,7 +415,7 @@ public:
     springStep3(nextAt,nextAtVel,targetCam.at,7.5f,dt);
     springStep(nextFov,nextFovVel,targetCam.fov,4.5f,dt);
     // Bound single-frame eye motion so tight hairpins never visually jerk.
-    const float maxMove=std::max(.16f,6.5f*dt);
+    const float maxMove=std::clamp(6.5f*dt,.04f,.35f);
     const Vec3 stepVec=nextEye-curEye;
     if(length(stepVec)>maxMove){nextEye=curEye+normalize(stepVec)*maxMove;nextEyeVel={};}
     Camera smooth{nextEye,nextAt,nextFov};
@@ -471,7 +471,7 @@ public:
    failed=!found;
    if(!found){clock=previousClock;arrival=previousArrival;director=previousDirector;done=previousDone;holding=true;previousRoot=root;return;}
    value=initCam;
-   rigAz=initAz;rigDist=initDist;rigPitch=initPitch;rigFov=initCam.fov;
+   syncRigFromCamera(initCam,focus);
    rigAzVel=rigDistVel=rigPitchVel=rigFovVel=0;eyeVel={};atVel={};
    avoidAz=std::remainder(initAz-targetAz,2.f*pi);
    avoidDistScale=targetDist>1e-3f?std::clamp(initDist/targetDist,.45f,1.2f):1.f;
@@ -523,17 +523,19 @@ public:
 
   // Stage 1: Fine spring-arm pull-in + gentle pitch lift.
   const float minFit=.86f/(std::tan(nextFov*.5f)*.88f);
+  const Vec3 trackedEye=value.eye+(root-previousRoot);
+  const float maxStageMove=std::clamp(16.f*dt,.12f,.45f);
   for(float dp:{0.f,radians(5.f),radians(-4.f),radians(10.f)}){
    const float tryPitch=std::clamp(nextPitch+dp,radians(-4.f),radians(24.f));
    for(float scale:{.95f,.86f,.75f,.62f,.50f}){
     const float tryDist=std::max(minFit,nextDist*scale);
     Camera trial=make(nextAz,tryDist,tryPitch,nextFov);
-    if(length(trial.eye-value.eye)<=.28f&&q.safe(trial,root,aspect)&&!q.blocked(value.eye,trial.eye,.14f)){
+    if(length(trial.eye-trackedEye)<=maxStageMove&&q.safe(trial,root,aspect)&&!q.blocked(value.eye,trial.eye,.14f)){
      float chosenDist=tryDist;
      Camera chosenCam=trial;
      const float midDist=(tryDist+nextDist)*.5f;
      Camera mid=make(nextAz,midDist,tryPitch,nextFov);
-     if(length(mid.eye-value.eye)<=.28f&&q.safe(mid,root,aspect)&&!q.blocked(value.eye,mid.eye,.14f)){chosenDist=midDist;chosenCam=mid;}
+     if(length(mid.eye-trackedEye)<=maxStageMove&&q.safe(mid,root,aspect)&&!q.blocked(value.eye,mid.eye,.14f)){chosenDist=midDist;chosenCam=mid;}
      value=chosenCam;
      rigAz=nextAz;rigAzVel=nextAzVel*.5f;
      rigDist=chosenDist;rigDistVel=0;
@@ -550,7 +552,8 @@ public:
   // Stage 2: Smooth bounded local angular slide (strictly <= 4.5 deg/frame — zero snaps).
   {
    struct LocalTrial{Camera cam;float az,dist,pitch,score;};
-   std::vector<LocalTrial> locals;locals.reserve(16);
+   std::array<LocalTrial,16> locals{};
+   int localCount=0;
    for(float deg:{2.f,-2.f,4.5f,-4.5f}){
     const float tryAz=std::remainder(rigAz+radians(deg),2.f*pi);
     const float distToTarget=std::abs(std::remainder(tryAz-targetAz,2.f*pi));
@@ -558,13 +561,14 @@ public:
      for(float tryPitch:{nextPitch,radians(6.f)}){
       Camera trial=make(tryAz,tryDist,tryPitch,nextFov);
       const float score=std::abs(deg)*.04f+distToTarget*.35f+std::abs(tryDist-nextDist)*.55f+std::abs(tryPitch-nextPitch)*.8f;
-      locals.push_back({trial,tryAz,tryDist,tryPitch,score});
+      locals[localCount++]={trial,tryAz,tryDist,tryPitch,score};
      }
     }
    }
-   std::sort(locals.begin(),locals.end(),[](const LocalTrial&a,const LocalTrial&b){return a.score<b.score;});
-   for(const auto&lt:locals){
-    if(length(lt.cam.eye-value.eye)<=.28f&&q.safe(lt.cam,root,aspect)&&!q.blocked(value.eye,lt.cam.eye,.14f)){
+   std::sort(locals.begin(),locals.begin()+localCount,[](const LocalTrial&a,const LocalTrial&b){return a.score<b.score;});
+   for(int li=0;li<localCount;++li){
+    const auto&lt=locals[li];
+    if(length(lt.cam.eye-trackedEye)<=maxStageMove&&q.safe(lt.cam,root,aspect)&&!q.blocked(value.eye,lt.cam.eye,.14f)){
      value=lt.cam;
      rigAz=lt.az;rigAzVel=0;
      rigDist=lt.dist;rigDistVel=0;
@@ -612,7 +616,7 @@ public:
   } else {
    ++cuts;
    value=fallbackCam;
-   rigAz=fbAz;rigDist=fbDist;rigPitch=fbPitch;rigFov=fallbackCam.fov;
+   syncRigFromCamera(fallbackCam,focus);
    rigAzVel=rigDistVel=rigPitchVel=rigFovVel=0;
   }
   eyeVel={};atVel={};
