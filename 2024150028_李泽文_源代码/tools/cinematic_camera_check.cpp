@@ -26,7 +26,8 @@ int main(){
  a.enter();a.toggle();a.update(.1f,{}, {0,0,1},1.6f,empty,raw,false,false);time=a.time();
  CameraObstacles trapped;trapped.setTriangles({{{-20,.9f,-20},{20,.9f,-20},{20,.9f,20},0},{{-20,.9f,-20},{20,.9f,20},{-20,.9f,20},0}},{});
  a.update(1,{}, {0,0,1},1.6f,trapped,raw,false,false);assert(a.blocked());assert(a.time()==time);
- a.update(1,{}, {0,0,1},1.6f,empty,raw,false,false);assert(a.safetyPaused());assert(a.time()==time);
+ a.update(1,{}, {0,0,1},1.6f,empty,raw,false,false);assert(!a.safetyPaused()&&!a.blocked());assert(a.time()==time);
+ a.update(.1f,{}, {0,0,1},1.6f,empty,raw,false,false);assert(a.time()>time);
  assert(!CinematicCamera::restartForCinema(true,1));assert(!CinematicCamera::restartForCinema(false,.999f));assert(CinematicCamera::restartForCinema(false,1));
  CinematicCamera ending;ending.enter();ending.toggle();ending.update(2.35f,{}, {0,0,1},1.6f,empty,raw,false,true);
  ending.update(.1f,{}, {0,0,1},1.6f,trapped,raw,false,true);assert(ending.directing()&&!ending.finished());

@@ -46,7 +46,7 @@ public:
  unsigned cuts=0;
 
  void update(float dt,Vec3 root,Vec3 heading,float aspect,const CameraObstacles&q,
-             const Camera&raw,bool paused,bool ended,bool canopy=false,bool yieldShowcase=false,Vec3 yieldTarget={}){
+             const Camera&raw,bool paused,bool ended,bool canopy=false,bool yieldShowcase=false,Vec3 yieldTarget={},const Scene* path=nullptr){
   aspect=std::max(.3f,aspect);dt=std::max(0.f,dt);
   if(paused&&ready)return;
   if(paused)dt=0;
@@ -57,6 +57,8 @@ public:
    if(ended)arrival+=dt;else arrival=0;
    if(arrival>=2.4f){director=false;done=true;}
   }
+
+  holding=false;
 
   // 0. Maintain breadcrumb trail of actor positions for pillar-free bridge/corridor Steadicam tracking.
   if(trail.empty()||length(root-trail.back())>2.5f){
@@ -227,6 +229,53 @@ public:
    return Camera{focus+out*dist,focus+right*sideBias,lensFov};
   };
 
+  // Stage the orbit on the wide span and keep a stable rail through switchbacks.
+  // Sample in arc length so the camera also follows the ramp elevation.
+  const bool bridgeTrack=path && (path->bridgeApproach() ||
+      (!path->customRouteActive() && path->route()==plan::Route::NewBridge));
+  if(bridgeTrack && (!manualControl || !q.safe(raw,root,aspect))){
+   const float progress=path->guideProgress();
+   const bool staged=(director||done)&&!path->customRouteActive();
+   const bool mainSpan=staged&&path->route()==plan::Route::Bridge;
+   const bool front=(director||done) ? (staged && path->route()==plan::Route::NewBridge)
+                                     : !manualControl&&(angleIndex==1||angleIndex==2);
+   const float side=front?1.f:-1.f;
+   const Vec3 aim=root+Vec3{0,.90f,0};
+   // Swing to the open side of the sports plaza before the rail runs out.
+   const float arrivalArc=front&&!path->customRouteActive()&&path->route()==plan::Route::NewBridge
+       ? smoothUnit((path->guideProgress()-.91f)/.075f) : 0.f;
+   for(float span:{2.25f,1.95f,1.68f,1.4f}){
+    // Ease the dolly inward before passing the columns, then pull back on descent.
+    const float sweep=mainSpan?smoothUnit(progress/.105f)
+        +smoothUnit((progress-.235f)/.076f)+smoothUnit((progress-.333f)/.076f):0.f;
+    const float turn=pi*sweep;
+    const float closeIn=mainSpan?smoothUnit((progress-.21f)/.045f)*(1.f-smoothUnit((progress-.39f)/.047f)):0.f;
+    const float orbitRadius=span+(1.14f-span)*closeIn;
+    const float offset=mainSpan?orbitRadius*std::cos(turn):side*span*(1.f-.58f*arrivalArc);
+    const Vec3 base=path->routePoint(offset);
+    const Vec3 tangent=path->routePoint(offset+.3f)-path->routePoint(offset-.3f);
+    const Vec3 lateral=normalize({tangent.z,0,-tangent.x});
+    const float drift=(director?.19f*std::sin(clock*.53f):(angleIndex==2?.32f:0.f))-2.f*arrivalArc;
+    const float swing=front&&staged ? 1.8f*std::sin(pi*smoothUnit((progress-.69f)/.21f)) : 0.f;
+    const float pan=mainSpan ? orbitRadius*std::sin(turn)+drift*(1.f-closeIn) : drift+swing;
+    const Vec3 eye=base+Vec3{0,1.31f-.30f*closeIn,0}+lateral*pan;
+    const float radius=std::max(.8f,length(eye-aim));
+    const float lens=std::max(radians(54.f),2*std::atan(std::max(1.08f,.51f/aspect)/radius));
+    Camera rail{eye,aim,lens};
+    if(!q.safe(rail,root,aspect))continue;
+    if(ready){
+     const float alpha=1-std::exp(-dt*12.f);
+     const Vec3 tracked=value.eye+(root-previousRoot);
+     Camera smooth{tracked+(eye-tracked)*alpha,aim,value.fov+(lens-value.fov)*alpha};
+     if(q.safe(smooth,root,aspect)&&!q.blocked(value.eye,smooth.eye,.14f))rail=smooth;
+     else if(length(rail.eye-value.eye)>.32f)++cuts;
+    }
+    value=rail;syncRigFromCamera(value,focus);eyeVel={};atVel={};
+    previousRoot=root;prevShot=shot;failed=false;ready=true;
+    return;
+   }
+  }
+
   // Manual takeover path.
   if(manualControl){
    Camera candidate=raw;
@@ -251,6 +300,7 @@ public:
     std::sort(trials.begin(),trials.end(),[](const Trial&a,const Trial&b){return a.score<b.score;});
     for(const auto&tr:trials){if(q.safe(tr.cam,root,aspect)){candidate=tr.cam;found=true;break;}}
    }
+   if(!found)found=compactView(root,aspect,q,bearing,candidate);
    failed=!found;
    if(!found){clock=previousClock;arrival=previousArrival;director=previousDirector;done=previousDone;holding=true;previousRoot=root;return;}
    if(ready){
@@ -407,7 +457,7 @@ public:
    failed=!found;
    if(!found){clock=previousClock;arrival=previousArrival;director=previousDirector;done=previousDone;holding=true;previousRoot=root;return;}
    value=initCam;
-   rigAz=initAz;rigDist=initDist;rigPitch=initPitch;rigFov=targetFov;
+   rigAz=initAz;rigDist=initDist;rigPitch=initPitch;rigFov=initCam.fov;
    rigAzVel=rigDistVel=rigPitchVel=rigFovVel=0;eyeVel={};atVel={};
    avoidAz=std::remainder(initAz-targetAz,2.f*pi);
    avoidDistScale=targetDist>1e-3f?std::clamp(initDist/targetDist,.45f,1.2f):1.f;
@@ -605,6 +655,16 @@ private:
   rigFov=cam.fov;
   rigAzVel=rigDistVel=rigPitchVel=rigFovVel=0;
  }
+ static bool compactView(Vec3 root,float aspect,const CameraObstacles&q,float az,Camera&out){
+  const Vec3 center=root+Vec3{0,.90f,0};
+  for(float d:{1.66f,1.32f})for(int i=0;i<16;++i){
+   const float a=az+i*pi/8.f;
+   Camera trial{center+Vec3{std::sin(a)*d,.15f,std::cos(a)*d},center,
+                2*std::atan(std::max(1.08f,.52f/aspect)/d)};
+   if(q.safe(trial,root,aspect)){out=trial;return true;}
+  }
+  return false;
+ }
  template<class MakeFn>
  bool findFallback(Vec3 root,float aspect,const CameraObstacles&q,const MakeFn&make,
                    float targetAz,float curAz,float targetDist,float targetPitch,float lensFov,
@@ -637,6 +697,11 @@ private:
   if(search({0.f,22.f,-22.f,45.f,-45.f,75.f,-75.f,105.f,-105.f,145.f,-145.f,180.f},
             {3.6f,3.1f,2.65f,2.30f,2.00f},
             {targetPitch,radians(-4.f),radians(4.f),radians(14.f),radians(22.f)},wideFov))return true;
+  if(compactView(root,aspect,q,curAz,outCam)){
+   const Vec3 delta=outCam.eye-outCam.at;
+   outAz=std::atan2(delta.x,delta.z);outDist=length(delta);outPitch=std::asin(delta.y/outDist);
+   return true;
+  }
   // Pass 3: 15-degree world-horizon safety net (independent of ramp slope) for tight curved ramps.
   const Vec3 rawFocus=root+Vec3{0,.94f,0};
   for(int step=0;step<24;++step){

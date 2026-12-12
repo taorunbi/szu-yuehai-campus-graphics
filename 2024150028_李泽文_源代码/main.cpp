@@ -487,7 +487,7 @@ public:
                     if(drag==Drag::Map) dragMoved=true;
                 }
             } else if(!help) {
-                takeCamera(true);
+                takeCamera();
                 POINT cursor{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
                 ScreenToClient(hwnd,&cursor);
                 orbit.stopFlight(scene,float(width)/std::max(1,height));
@@ -538,8 +538,8 @@ private:
         if(orbit.view==Action::Walk && cinema.initialized())return cinema.camera();
         return orbit.camera(scene,float(std::max(1,width))/std::max(1,height));
     }
-    void takeCamera(bool mouse=false) {
-        if(orbit.view!=Action::Walk || (!mouse&&!cinema.directing()))return;
+    void takeCamera() {
+        if(orbit.view!=Action::Walk)return;
         if(cinema.initialized()&&!cinema.manual())orbit.adopt(cinema.camera(),scene);
         if(cinema.directing())autoWalk=false;
         cinema.takeover();
@@ -582,10 +582,10 @@ private:
             const float size=hud.mapSizePixels();
             if(size>0) mapView.drag({dx/size,dy/size});
         } else if(drag==Drag::Orbit) {
-            takeCamera(true);
+            takeCamera();
             orbit.rotate(dx,dy);
         } else {
-            takeCamera(true);
+            takeCamera();
             orbit.translate({float(prevCursor.x),float(prevCursor.y)},{float(point.x),float(point.y)},
                             {float(std::max(1,width)),float(std::max(1,height))},scene);
         }
@@ -648,7 +648,7 @@ private:
         destination=-1;
         orbit.update(0,scene.guideDirection(),underBridgeCanopy(),true);
         cinema.enter();
-        if(action==Action::Walk) cinema.toggle();
+        if(action==Action::Walk) {cinema.toggle();autoWalk=true;}
     }
 
     void goTo(int index) {
@@ -809,17 +809,18 @@ private:
         }
         case Action::AutoWalk: {
             const bool wasAuto=autoWalk;
-            takeCamera();
             if(orbit.view!=Action::Walk) chooseView(Action::Walk);
             autoWalk=!wasAuto;
             if(autoWalk && scene.guideProgress()>=1.f) {
                 scene.restartWalk();
+                cinema.enter();
+                cinema.toggle();
                 orbit.update(0,scene.guideDirection(),underBridgeCanopy(),true);
             }
             break;
         }
         case Action::Cinema:
-            if(orbit.view!=Action::Walk)chooseView(Action::Walk);
+            if(orbit.view!=Action::Walk){chooseView(Action::Walk);break;}
             if(CinematicCamera::restartForCinema(cinema.directing(),scene.guideProgress()))scene.restartWalk();
             cinema.toggle();autoWalk=cinema.directing();
             notice=autoWalk?L"电影巡游：正面 / 侧面 / 环境；W/S 或鼠标立即接管":L"已结束电影巡游";noticeTime=3;
@@ -935,13 +936,13 @@ private:
         const bool inWalk=(orbit.view==Action::Walk);
         const int manual=(controlling && inWalk) ? int(keys['W'])-int(keys['S']) : 0;
         if(manual || scene.guideProgress()>=1.f) autoWalk=false;
-        const int walking=(inWalk&&cinema.blocked())?0:(controlling && autoWalk ? 1 : manual);
+        const int walking=controlling && autoWalk ? 1 : manual;
         if(controlling && !inWalk) {
             const float fwd=float(int(keys['W'])-int(keys['S']));
             const float strafe=float(int(keys['D'])-int(keys['A']));
             orbit.glide(fwd,strafe,dt,scene);
         }
-        const float simulationDt=inWalk&&(!controlling||cinema.blocked()||cinema.safetyPaused())?0.f:dt;
+        const float simulationDt=inWalk&&!controlling?0.f:dt;
         scene.update(simulationDt,walking,controlling ? int(keys['E'])-int(keys['Q']) : 0,controlling&&inWalk&&keys[VK_SHIFT]);
         const auto updated=FrameTrace::Clock::now();
         scene.compose();
@@ -962,8 +963,7 @@ private:
         if(inWalk) {
             obstacles.sync(scene);
             cinema.update(dt,scene.guidePosition(),scene.guideFacing(),float(width)/std::max(1,height),obstacles,
-                          orbit.camera(scene,float(width)/std::max(1,height)),!controlling,scene.guideProgress()>=.9999f,underBridgeCanopy(),scene.shuttleYieldShowcase(),scene.shuttleYieldTarget());
-            if(cinema.blocked()) {autoWalk=false;notice=L"当前位置没有安全机位，请调整路线";noticeTime=1;}
+                          orbit.camera(scene,float(width)/std::max(1,height)),!controlling,scene.guideProgress()>=.9999f,underBridgeCanopy(),scene.shuttleYieldShowcase(),scene.shuttleYieldTarget(),&scene);
             if(cinema.finished())autoWalk=false;
         }
         // 截图在 HUD 绘制完且前后缓冲交换之前读取。召南桥顶棚始终保留可见。

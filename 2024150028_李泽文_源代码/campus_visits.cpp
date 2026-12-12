@@ -401,7 +401,12 @@ void Scene::buildCampusVisits() {
     const Vec3 medianPier=at({2102,1362},3.18f);
     for (const Vec3 p : {deck[3],deck[4],medianPier,deck[7]}) {
         part(elevated,"路外引桥圆柱墩",Cylinder,Stone,placement({p.x,(p.y-.24f)*.5f,p.z},{.54f,p.y-.24f,.54f}));
-        box(elevated,"桥墩承托盖梁",{p.x,p.y-.27f,p.z},{1.55f,.24f,.72f},Concrete);
+        // The downhill edge of a horizontal cap would protrude through the north ramp.
+        if(length(p-deck[7])<.001f){
+            const Vec3 halfSpan=normalize(deck[8]-deck[6])*.36f;
+            const Vec3 center=p-Vec3{0,.32f,0};
+            beam(elevated,"北坡桥墩承托盖梁",center-halfSpan,center+halfSpan,1.55f,.24f,Concrete);
+        }else box(elevated,"桥墩承托盖梁",{p.x,p.y-.27f,p.z},{1.55f,.24f,.72f},Concrete);
     }
     // 南侧高架桥头平台（[4] 沧海路东侧）增设规整广场补角与双跑折返步行楼梯：
     // 朝北东侧开敞绿地延伸（rotationY(southHeadYaw + pi/2)），完全避开春笛宿舍与沧海路。

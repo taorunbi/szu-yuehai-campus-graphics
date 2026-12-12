@@ -116,6 +116,19 @@ public:
     plan::Route route() const { return walkingRoute; }
     Vec3 guidePosition() const;
     Vec3 guideDirection() const;
+    Vec3 routePoint(float offset) const {
+        const float arc=distance+offset;
+        const float bounded=std::clamp(arc,0.f,routeLength);
+        const auto sample=guideSample(bounded);
+        return sample.position+sample.direction*(arc-bounded);
+    }
+    bool bridgeApproach() const {
+        if(customWalk.empty() && walkingRoute!=plan::Route::Bridge && walkingRoute!=plan::Route::NewBridge)return false;
+        if(customWalk.empty() && walkingRoute==plan::Route::NewBridge && distance<12.f)return true;
+        for(float offset:{0.f,3.f,-3.f,6.f,-6.f})
+            if(routePoint(offset).y>.35f)return true;
+        return false;
+    }
     Vec3 guideFacing()const{return {std::sin(locomotion.yaw),0,std::cos(locomotion.yaw)};}
     struct GuideMotion {float speed=0,phase=0;std::array<Vec3,2>feet{};std::array<float,2>support{};};
     const GuideMotion&guideMotion()const{return guideMotionState;}

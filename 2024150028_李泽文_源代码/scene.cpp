@@ -486,6 +486,9 @@ plan::WalkSample Scene::guideSample(float arc)const{
 }
 Vec3 Scene::guidePosition() const {
     Vec3 p=guideSample(distance).position+Vec3{0,.005f,0};
+    // The new bridge has a 0.021-unit asphalt layer above the route.
+    if(!customRouteActive() && walkingRoute==plan::Route::NewBridge)
+        p.y+=smoothUnit((p.y-.12f)/.26f)*.021f;
     const float pathHeight=p.y;
     const auto support=groundSupports.find({int(std::floor(p.x/8)),int(std::floor(p.z/8))});
     if(support!=groundSupports.end())for(const auto&t:support->second){

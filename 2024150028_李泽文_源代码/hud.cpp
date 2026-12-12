@@ -335,19 +335,16 @@ void Hud::render(int w,int h,const HudState& state) {
     }
 
     if(state.focus==Action::Walk) {
-        const Rect meter{w-margin-292*s,h-margin-212*s,292*s,212*s};
+        const Rect meter{w-margin-292*s,h-margin-145*s,292*s,145*s};
         block(meter,deep,10*s);
         text(meter.x+13*s,meter.y+8*s,L"W/S 行走 · Shift 跑步",int(15*s),white);
         text(meter.x+227*s,meter.y+7*s,std::to_wstring(int(std::round(state.progress*100)))+L"%",int(17*s),bright,true);
         block({meter.x+13*s,meter.y+41*s,266*s,3*s},paleLine,1.5f*s);
         block({meter.x+13*s,meter.y+41*s,std::max(3.f,266*s*state.progress),3*s},bright,1.5f*s);
-        labelButton({meter.x+12*s,meter.y+61*s,102*s,39*s},L"J 换路线",Action::Route);
-        labelButton({meter.x+121*s,meter.y+61*s,158*s,39*s},state.autoWalk ? L"空格 暂停" : L"空格 自动走",Action::AutoWalk);
-        labelButton({meter.x+12*s,meter.y+108*s,127*s,38*s},state.cinema ? L"C 结束巡游" : L"C 电影巡游",Action::Cinema,state.cinema);
-        const wchar_t* angles[]={L"侧前方",L"正面",L"侧面",L"背后"};
-        const std::wstring label=state.cameraBlocked?L"取景受阻":state.cameraManual?L"K 恢复跟拍":L"K "+std::wstring(angles[state.cameraAngle%4]);
-        labelButton({meter.x+147*s,meter.y+108*s,132*s,38*s},label.c_str(),Action::CameraAngle);
-        labelButton({meter.x+12*s,meter.y+154*s,267*s,38*s},L"0 / Home 回到当前路线起点",Action::RestartWalk);
+        labelButton({meter.x+12*s,meter.y+55*s,80*s,36*s},L"J 路线",Action::Route);
+        labelButton({meter.x+98*s,meter.y+55*s,94*s,36*s},state.autoWalk ? L"空格 暂停" : L"空格 自动",Action::AutoWalk);
+        labelButton({meter.x+198*s,meter.y+55*s,81*s,36*s},L"K 视角",Action::CameraAngle);
+        labelButton({meter.x+12*s,meter.y+97*s,267*s,36*s},L"回到起点  ·  Home",Action::RestartWalk);
     } else if(state.exhibit==Exhibit::SoftSports) {
         if(state.softFloor==2) {
             const Rect timing{w-margin-367*s,h-margin-201*s,367*s,43*s};
