@@ -13,6 +13,7 @@ public:
  void sync(const Scene& scene);
  void setTriangles(std::vector<CameraTriangle> fixed,std::vector<CameraTriangle> moving);
  void addSolidBox(const Mat4&world,int layer=0,int material=-1,int kind=Cube);
+ bool staticBlocked(Vec3 a,Vec3 b,float radius) const;
  bool blocked(Vec3 from,Vec3 to,float radius=0) const;
  bool safe(const Camera& camera,Vec3 root,float aspect) const;
  mutable unsigned tests=0;
@@ -41,7 +42,7 @@ private:
  struct ClipPlane {Vec3 normal;float offset;};
  bool volumeIntersects(const Tree&tree,int branch,const std::array<ClipPlane,5>&planes)const;
  bool silhouetteBlocked(Vec3 eye,Vec3 root,Vec3 right)const;
- bool occupied(Vec3 point)const;
+ bool occupied(Vec3 point,bool includeMobile=true)const;
  static bool collidable(const Scene& scene,int geometry,int material);
 };
 } // namespace campus

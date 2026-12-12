@@ -161,7 +161,10 @@ bool CameraObstacles::safe(const Camera&c,Vec3 root,float aspect)const{
  for(int i=0;i<n;++i)if(blocked(c.eye,samples[i],.018f))return false;
  return !silhouetteBlocked(c.eye,root,right);
 }
-bool CameraObstacles::occupied(Vec3 p)const{
+bool CameraObstacles::staticBlocked(Vec3 a,Vec3 b,float radius)const{
+ return occupied(a,false)||occupied(b,false)||(!fixed.branches.empty()&&intersects(fixed,0,a,b,radius));
+}
+bool CameraObstacles::occupied(Vec3 p,bool includeMobile)const{
  const auto inside=[](Vec3 v,int kind){
   if(std::abs(v.y)>=.4999f)return false;
   if(kind==Ball)return dot(v,v)<.2499f;
@@ -174,7 +177,7 @@ bool CameraObstacles::occupied(Vec3 p)const{
   if(s.material>=0&&!activeMaterials.empty()&&!activeMaterials[s.material])continue;
   if(inside(transformPoint(s.inverse,p),s.kind))return true;
  }
- for(const auto&i:instances)if(i.bounds.contains(p)&&inside(transformPoint(i.inverse,p),i.geometry))return true;
+ if(includeMobile)for(const auto&i:instances)if(i.bounds.contains(p)&&inside(transformPoint(i.inverse,p),i.geometry))return true;
  return false;
 }
 } // namespace campus

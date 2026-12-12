@@ -152,7 +152,7 @@ void Scene::buildGround() {
     lake("上文山湖",upperShore,upperLake);
     lake("下文山湖",lowerShore,lowerLake);
 
-    // 文山湖两座校内人行拱桥（上文山湖中部拱桥 + 下文山湖中部拱桥），木石栏杆优雅跨水连接两岸步道。
+    // 下文山湖人行拱桥，木石栏杆优雅跨水连接两岸步道。
     {
         const auto addLakeBridge=[&](const char* name,Vec2 pA,Vec2 pB,float width,float archLift) {
             const Vec3 a=at(pA,.07f), b=at(pB,.07f);
@@ -185,7 +185,6 @@ void Scene::buildGround() {
             for(float sx : {-1.f,1.f})
                 box(br,"拱桥末柱",{sx*(width*.5f-.07f),.30f,span*.5f},{.07f,.58f,.07f},Stone);
         };
-        addLakeBridge("上文山湖拱桥",{932,2124},{1128,2128},1.18f,.62f);
         addLakeBridge("下文山湖拱桥",{706,2485},{858,2511},1.08f,.50f);
     }
 

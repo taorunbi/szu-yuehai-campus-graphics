@@ -167,10 +167,10 @@ private:
     static constexpr float kickDuration=1.85f;
     static constexpr float shotDuration=2.12f;
     int root=-1, armillary=-1, guide=-1, ball=-1, barrier=-1, basketball=-1;
-    std::array<int,8> shuttles{};
-    std::array<std::array<int,4>,8> shuttleWheels{};
+    std::array<int,6> shuttles{};
+    std::array<std::array<int,4>,6> shuttleWheels{};
     float shuttleDistance=0, shuttleWheelSpin=0;
-    std::array<float,8> shuttleArcs{}, shuttleSpins{};
+    std::array<float,6> shuttleArcs{}, shuttleSpins{};
     bool shuttlesReady=false;
     float shuttleYieldTimer=0.f;
     int shuttleYieldBusIndex=-1;
@@ -184,18 +184,26 @@ private:
         int root=-1, leftLeg=-1, rightLeg=-1, leftArm=-1, rightArm=-1;
         std::vector<Vec3> path;
         float length=1.f, dist=0.f, speed=1.25f, phase=0.f;
-        int dir=1;
+        int from=-1, to=-1;
+        bool runner=false;
     };
+    void prepareTraffic();
+    std::mt19937 trafficRandom{std::random_device{}()};
+    std::vector<std::vector<int>> walkLinks;
     std::vector<CampusWalker> campusWalkers;
     struct CityVehicle {
         int root=-1;
         std::array<int,4> wheels{};
-        std::vector<Vec3> path;
-        float length=1.f, arc=0.f, speed=9.f, wheelSpin=0.f;
-        float laneOffset=1.55f;
-        int signalAxis=0; // 0: none, 1: EW (baishi), 2: NS (keji/gangyuan)
-        float stopArc=-1.f;
+        float arc=0.f, speed=9.f, wheelSpin=0.f;
+        int route=-1;
     };
+    struct TrafficRoute {
+        std::vector<Vec3> path;
+        float length,stopArc;
+        int signalAxis; // 0: unsignalled, 1: Baishi, 2: Keji/Gangyuan
+        bool clear=true;
+    };
+    std::vector<TrafficRoute> trafficRoutes;
     std::vector<CityVehicle> cityVehicles;
     float trafficClock=0.f;
     // Traffic light emissive materials (EW red/yellow/green, NS red/yellow/green)

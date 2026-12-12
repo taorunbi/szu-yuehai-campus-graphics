@@ -1,11 +1,14 @@
 #include "scene.hpp"
+#include "navigation.hpp"
+#include <stdexcept>
+#include "camera_obstacles.hpp"
 #include "district_layout.hpp"
 
 namespace campus {
 namespace {
 struct ShuttleLoopData {
-    std::vector<Vec3> fwd, rev, southFwd, southRev;
-    float lenFwd=1.f, lenRev=1.f, lenSouthFwd=1.f, lenSouthRev=1.f, revBaseFrac=0.f;
+    std::vector<Vec3> fwd, rev;
+    float lenFwd=1.f, lenRev=1.f, revBaseFrac=0.f;
 };
 const ShuttleLoopData& shuttleLoops() {
     static const ShuttleLoopData data=[&] {
@@ -61,16 +64,8 @@ const ShuttleLoopData& shuttleLoops() {
             }
             return bestArc;
         };
-        // 沧海南区环线：致新门 → 南区餐厅 → 致艺楼 → 致远门 → 致和门 → 致腾/致原/致恒门 → 致诚门 → 春笛/夏筝/秋瑟/冬筑 → 致新门
-        for (Vec2 pt : canghaiRoad) out.southFwd.push_back(at(pt,.052f));
-        out.southFwd.push_back(at(canghaiEastSouth[0],.052f));
-        for (int i=int(canghaiEast.size())-2;i>=1;--i) out.southFwd.push_back(at(canghaiEast[i],.052f));
-        out.southRev.assign(out.southFwd.rbegin(),out.southFwd.rend());
-
         out.lenFwd=computeLen(out.fwd);
         out.lenRev=computeLen(out.rev);
-        out.lenSouthFwd=computeLen(out.southFwd);
-        out.lenSouthRev=computeLen(out.southRev);
         const float fFwd=arcToPoint(out.fwd,turnApex)/out.lenFwd;
         const float fRev=arcToPoint(out.rev,turnApex)/out.lenRev;
         float diff=std::fmod(fRev-fFwd-(1.f/6.f),1.f);
@@ -152,8 +147,8 @@ float distToSafeShore(Vec2 p,Vec2& pushInward) {
 }
 
 void Scene::buildExhibits() {
-    const int pitch=group("田径场足球展项",root,
-                          translation(plan::at(plan::athleticField))*rotationY(plan::athleticYaw));
+    const int pitch=group("海边足球场射门",root,
+                          translation(plan::at(plan::seasideFootball))*rotationY(radians(-22)));
     ball=group("可抛射足球",pitch,identity(),true);
     part(ball,"浅色球体",Ball,CourtLine,scaling({.44f,.44f,.44f}));
     // 六块深色面片让旋转在远处也可见。
@@ -210,35 +205,7 @@ void Scene::buildExhibits() {
         }
     }
 
-    // 6 座荔园小巴候车亭（北门立功站、元平体育馆站、校医院/运动广场站、朝夕楼/西南站、立德门西门站、致远门南区站）。
-    {
-        const int stopsGroup=group("荔园小巴候车亭群",root);
-        const int mStopTeal=customMaterial(0x1f8a7a,.36f,.15f);
-        const auto addShuttleStop=[&](const char* name,Vec2 posPx,Vec2 facePx) {
-            const Vec3 p=plan::at(posPx,0.f);
-            const Vec3 d=normalize(plan::at(facePx)-p);
-            const float yaw=std::atan2(d.x,d.z);
-            const int st=group(name,stopsGroup,translation(p)*rotationY(yaw));
-            box(st,"候车台石基",{0,.06f,0},{2.10f,.12f,.92f},Stone);
-            for(float sx : {-.86f,.86f})
-                box(st,"候车亭立柱",{sx,.88f,-.22f},{.08f,1.56f,.08f},Metal);
-            box(st,"候车亭背板玻璃",{0,.92f,-.26f},{1.68f,1.10f,.05f},GlassBlue,false);
-            box(st,"候车亭雨棚",{0,1.68f,-.04f},{2.25f,.09f,.95f},mStopTeal);
-            box(st,"候车亭木长凳",{0,.42f,-.08f},{1.35f,.08f,.32f},CourtWood);
-            // 站牌立柱与发光站点标识
-            box(st,"小巴站牌杆",{1.16f,.94f,.12f},{.06f,1.76f,.06f},Metal);
-            box(st,"小巴站牌板",{1.16f,1.46f,.12f},{.42f,.52f,.05f},mStopTeal);
-            box(st,"站牌路线灯条",{1.16f,1.56f,.15f},{.34f,.12f,.02f},Light,false);
-        };
-        addShuttleStop("立功门北门小巴站",{1260,470},{1236,420});
-        addShuttleStop("元平体育馆小巴站",{1460,925},{1497,911});
-        addShuttleStop("校医院运动广场小巴站",{1632,1625},{1665,1580});
-        addShuttleStop("朝夕楼西南小巴站",{1455,2475},{1485,2500});
-        addShuttleStop("立德门西门小巴站",{718,1760},{686,1748});
-        addShuttleStop("致远门南区小巴站",{1968,2255},{1922,2244});
-    }
-
-    // 校园内往来行人（22 名学生/行人，沿校园广场、湖畔与教学区步道双向步行，带摆臂与迈步动画）。
+    // 校内步行路网与田径场跑道
     {
         const int crowd=group("校园往来行人",root);
         const int mSkin=customMaterial(0xf3cdb2,.68f,0.f);
@@ -259,31 +226,12 @@ void Scene::buildExhibits() {
             customMaterial(0x303642,.80f,0.f), customMaterial(0x8e4a3b,.80f,0.f),
             customMaterial(0x3e6656,.80f,0.f), customMaterial(0xc8a468,.80f,0.f)
         }};
-        const std::vector<std::vector<Vec2>> walkerPaths{
-            {{1096,1620},{1138,1682},{1187,1730},{1218,1773},{1278,1814},{1362,1878}},
-            {{1005,1747},{1116,1709},{1235,1676},{1349,1637},{1442,1655}},
-            {{1107,1849},{1196,1825},{1290,1749},{1400,1663},{1483,1591}},
-            {{727,1844},{819,1792},{911,1754},{992,1808},{1099,1716}},
-            {{1164,1969},{1113,2128},{1035,2258},{931,2344}},
-            {{2070,2205},{2121,2282},{2151,2334},{2130,2454},{2065,2545}},
-            {{1985,2750},{2099,2632},{2248,2431}},
-            {{1220,1215},{1295,1120},{1375,980},{1485,935}},
-            {{1420,1545},{1510,1545},{1590,1540}},
-            {{1230,490},{1290,595},{1355,705},{1425,815}},
-            {{1980,2130},{2050,2150},{2130,2140},{2215,2135}}
-        };
-        const auto addWalker=[&](const std::vector<Vec2>& pts,float frac,int initDir,int style) {
-            std::vector<Vec3> wPath;
-            wPath.reserve(pts.size());
-            for(Vec2 q : pts) wPath.push_back(plan::at(q,.065f));
-            float len=0.f;
-            for(size_t i=1;i<wPath.size();++i) len+=length(wPath[i]-wPath[i-1]);
-            if(len<1.f) return;
-            const int wRoot=group("校园行人",crowd,identity(),true);
+        const auto addWalker=[&](int style,bool runner) {
+            const int wRoot=group(runner?"田径场跑者":"校园行人",crowd,identity(),true);
             const int mTop=tops[style%tops.size()];
             const int mBot=bottoms[style%bottoms.size()];
             const int mHair=(style%3==0)?mHairBrown:mHairDark;
-            const bool skirt=(style%2==1);
+            const bool skirt=!runner&&(style%2==1);
             const float hScale=.93f+.11f*float(style%4)/3.f;
             const int body=group("行人躯干",wRoot,scaling({hScale,hScale,hScale}));
             box(body,"上衣",{0,1.15f,0},{.33f,.42f,.19f},mTop);
@@ -304,12 +252,27 @@ void Scene::buildExhibits() {
             part(lArm,"左臂段",Cylinder,mTop,placement({0,-.22f*hScale,0},{.085f*hScale,.44f*hScale,.085f*hScale}));
             const int rArm=group("右臂",wRoot,translation({.21f*hScale,1.30f*hScale,0}),true);
             part(rArm,"右臂段",Cylinder,mTop,placement({0,-.22f*hScale,0},{.085f*hScale,.44f*hScale,.085f*hScale}));
-            campusWalkers.push_back({wRoot,lLeg,rLeg,lArm,rArm,std::move(wPath),len,frac*len,1.10f+.35f*float(style%4)/3.f,float(style)*1.1f,initDir});
+            campusWalkers.push_back({wRoot,lLeg,rLeg,lArm,rArm,{{},{0,0,1}}});
+            auto& w=campusWalkers.back();
+            w.phase=style*1.1f;
+            w.speed=1.10f+.35f*float(style%4)/3.f;
+            if(!runner)return;
+            w.runner=true;
+            w.speed=2.6f+.23f*style;
+            const Mat4 field=translation(plan::at(plan::athleticField))*rotationY(plan::athleticYaw);
+            const float radius=4.31f+.18f*(1.f+2.f*style);
+            w.path.clear();
+            for(float end:{1.f,-1.f})for(int i=0;i<=48;++i){
+                const float a=pi*i/48.f;
+                w.path.push_back(transformPoint(field,{end*radius*std::cos(a),.09f,end*(5.30f+radius*std::sin(a))}));
+            }
+            w.path.push_back(w.path.front());
+            w.length=0;
+            for(size_t i=1;i<w.path.size();++i)w.length+=length(w.path[i]-w.path[i-1]);
+            w.dist=w.length*(.07f+.25f*style);
         };
-        for(size_t i=0;i<walkerPaths.size();++i) {
-            addWalker(walkerPaths[i],.18f,1,int(i*2));
-            addWalker(walkerPaths[i],.76f,-1,int(i*2+1));
-        }
+        for(int i=0;i<36;++i)addWalker(i,false);
+        for(int i=0;i<4;++i)addWalker(i,true);
     }
 
     // 科技南一路—白石路—岗园路十字路口 {2376,1083} 四角标准悬臂红绿灯（实时周期切换红/黄/绿灯）。
@@ -372,6 +335,9 @@ void Scene::buildExhibits() {
             out.reserve(pts.size());
             if(!reverse) for(Vec2 q : pts) out.push_back(plan::at(q,y));
             else for(auto it=pts.rbegin();it!=pts.rend();++it) out.push_back(plan::at(*it,y));
+            // Use the real road extensions, retaining a steady density near campus.
+            out.front()=out[1]+normalize(out.front()-out[1])*80.f;
+            out.back()=out[out.size()-2]+normalize(out.back()-out[out.size()-2])*80.f;
             return out;
         };
         const auto computeStopArc=[&](const std::vector<Vec3>& r) -> float {
@@ -385,7 +351,12 @@ void Scene::buildExhibits() {
             return bestDist<4.f ? std::max(0.f,bestArc-7.2f) : -1.f;
         };
         // type: 0=Sedan, 1=Taxi, 2=SUV, 3=CityBus
-        const auto addVehicle=[&](const std::vector<Vec3>& r,float frac,float speed,float laneOff,int type,int colorIdx,int sigAxis) {
+        const auto addVehicle=[&](std::vector<Vec3> r,float frac,float speed,float laneOff,int type,int colorIdx,int sigAxis) {
+            const auto center=r;
+            for(size_t i=0;i<r.size();++i){
+                Vec3 dir=normalize(center[std::min(i+1,r.size()-1)]-center[i?i-1:0]);
+                r[i]=center[i]+Vec3{-dir.z,0,dir.x}*laneOff;
+            }
             float len=0.f;
             for(size_t i=1;i<r.size();++i) len+=length(r[i]-r[i-1]);
             if(len<10.f) return;
@@ -440,11 +411,17 @@ void Scene::buildExhibits() {
                 part(wNodes[i],"轮毂",Cylinder,mRim,rotationZ(pi*.5f)*scaling({wr*.55f,.165f,wr*.55f}),false);
             }
             const float stopA=sigAxis>0?computeStopArc(r):-1.f;
-            cityVehicles.push_back({vRoot,wNodes,r,len,frac*len,speed,0.f,laneOff,sigAxis,stopA});
+            int route=0;
+            for(const auto& lane:trafficRoutes){
+                if(length(lane.path.front()-r.front())<.01f && length(lane.path.back()-r.back())<.01f)break;
+                ++route;
+            }
+            if(route==int(trafficRoutes.size()))trafficRoutes.push_back({r,len,stopA,sigAxis});
+            cityVehicles.push_back({vRoot,wNodes,frac*len,speed,0.f,route});
         };
 
         // 1. 白石路（主城区段，双向行驶，经过召南桥下方与十字路口 {2376,1083}）
-        const std::vector<Vec2> baishiClip(plan::baishi.begin()+1,plan::baishi.end()-1);
+        const std::vector<Vec2> baishiClip(plan::baishi.begin(),plan::baishi.end());
         const auto baishiWB=makeRoute(baishiClip,false,.072f);
         const auto baishiEB=makeRoute(baishiClip,true,.072f);
         for(int i=0;i<4;++i) {
@@ -454,6 +431,8 @@ void Scene::buildExhibits() {
         // 2. 科技南一路 + 岗园路（南北贯通穿过十字路口 {2376,1083}）
         std::vector<Vec2> kejiGangyuan(plan::kejiSouth1stRoad.begin(),plan::kejiSouth1stRoad.end());
         for(size_t i=1;i<plan::gangyuanRoad.size();++i) kejiGangyuan.push_back(plan::gangyuanRoad[i]);
+        kejiGangyuan.insert(kejiGangyuan.begin(),plan::shennanRoad.back());
+        kejiGangyuan.push_back(plan::gaoxinSouth9thRoad.front());
         const auto nsSB=makeRoute(kejiGangyuan,false,.070f);
         const auto nsNB=makeRoute(kejiGangyuan,true,.070f);
         for(int i=0;i<3;++i) {
@@ -461,10 +440,10 @@ void Scene::buildExhibits() {
             addVehicle(nsNB,float(i)/3.f+.22f,7.6f+.5f*i,1.35f,i%4,i+3,2);
         }
         // 3. 深南大道、南海大道、学府路、高新南九道（外围城市主干道双向车流）
-        const std::vector<Vec2> shennanClip(plan::shennanRoad.begin()+1,plan::shennanRoad.end()-1);
-        const std::vector<Vec2> nanhaiClip(plan::nanhaiRoad.begin()+1,plan::nanhaiRoad.end()-1);
-        const std::vector<Vec2> xuefuClip(plan::xuefuRoad.begin()+1,plan::xuefuRoad.end()-1);
-        const std::vector<Vec2> gaoxinClip(plan::gaoxinSouth9thRoad.begin()+1,plan::gaoxinSouth9thRoad.end()-1);
+        const std::vector<Vec2> shennanClip(plan::shennanRoad.begin(),plan::shennanRoad.end());
+        const std::vector<Vec2> nanhaiClip(plan::nanhaiRoad.begin(),plan::nanhaiRoad.end());
+        const std::vector<Vec2> xuefuClip(plan::xuefuRoad.begin(),plan::xuefuRoad.end());
+        const std::vector<Vec2> gaoxinClip(plan::gaoxinSouth9thRoad.begin(),plan::gaoxinSouth9thRoad.end());
         addVehicle(makeRoute(shennanClip,false,.042f),.15f,10.5f,1.85f,0,0,0);
         addVehicle(makeRoute(shennanClip,false,.042f),.65f,10.2f,1.85f,3,1,0);
         addVehicle(makeRoute(shennanClip,true,.042f),.35f,10.8f,1.85f,1,2,0);
@@ -475,6 +454,68 @@ void Scene::buildExhibits() {
         addVehicle(makeRoute(xuefuClip,true,.042f),.68f,8.8f,1.45f,2,0,0);
         addVehicle(makeRoute(gaoxinClip,false,.070f),.30f,8.4f,1.40f,1,3,0);
         addVehicle(makeRoute(gaoxinClip,true,.070f),.75f,8.6f,1.40f,0,4,0);
+    }
+}
+
+// Validate whole edges once, including sloped bridge segments. Changes of
+// direction happen at junctions, never by cutting across a building corner.
+void Scene::prepareTraffic() {
+    CameraObstacles obstacles;
+    obstacles.rebuild(*this);
+    for(auto& lane:trafficRoutes){
+        for(size_t i=1;i<lane.path.size();++i){
+            Vec3 lift{0,.94f,0};
+            if(obstacles.staticBlocked(lane.path[i-1]+lift,lane.path[i]+lift,.76f)){
+                lane.clear=false;
+                break;
+            }
+        }
+    }
+    for(auto& v:cityVehicles)if(!trafficRoutes[v.route].clear){
+        const auto safe=std::find_if(trafficRoutes.begin(),trafficRoutes.end(),[](const auto& r){return r.clear;});
+        if(safe==trafficRoutes.end())throw std::runtime_error("No clear city roads");
+        v.arc*=safe->length/trafficRoutes[v.route].length;
+        v.route=int(safe-trafficRoutes.begin());
+    }
+    const auto& graph=navigation::detail::graph();
+    walkLinks.resize(graph.points.size());
+    const auto overWater=[](Vec3 p,const auto& shore){
+        bool inside=false;
+        Vec3 a=plan::at(shore.back());
+        for(Vec2 q:shore){
+            const Vec3 b=plan::at(q);
+            if((a.z>p.z)!=(b.z>p.z) && p.x<a.x+(b.x-a.x)*(p.z-a.z)/(b.z-a.z))inside=!inside;
+            a=b;
+        }
+        return inside;
+    };
+    for(int i=0;i<int(graph.points.size());++i)for(const auto& e:graph.edges[i]){
+        if(i>=e.to)continue;
+        Vec3 a=graph.points[i],b=graph.points[e.to];
+        bool blocked=false;
+        for(float h:{.36f,.76f,1.16f,1.51f}){
+            Vec3 lift{0,h,0};
+            if(obstacles.staticBlocked(a+lift,b+lift,.22f)){blocked=true;break;}
+        }
+        const int steps=std::max(1,int(std::ceil(length(b-a)/.12f)));
+        for(int j=0;!blocked&&j<=steps;++j){
+            Vec3 p=a+(b-a)*(float(j)/steps);
+            blocked=overWater(p,plan::upperShore)||overWater(p,plan::lowerShore);
+        }
+        if(!blocked){walkLinks[i].push_back(e.to);walkLinks[e.to].push_back(i);}
+    }
+    std::vector<std::pair<int,int>> starts;
+    for(int i=0;i<int(walkLinks.size());++i)if(walkLinks[i].size()>=3)
+        for(int j:walkLinks[i])starts.emplace_back(i,j);
+    if(starts.empty())throw std::runtime_error("No clear campus junctions");
+    std::shuffle(starts.begin(),starts.end(),trafficRandom);
+    size_t n=0;
+    for(auto& w:campusWalkers)if(!w.runner){
+        const auto [a,b]=starts[n++%starts.size()];
+        w.from=a;w.to=b;
+        w.path={graph.points[a],graph.points[b]};
+        w.length=length(w.path[1]-w.path[0]);
+        w.dist=w.length*std::uniform_real_distribution<float>(.1f,.9f)(trafficRandom);
     }
 }
 
@@ -571,9 +612,7 @@ void Scene::updateExhibits(float dt) {
     const auto& loops=shuttleLoops();
     const auto getLoop=[&](int b,float& safeLoop) -> const std::vector<Vec3>& {
         if(b<3) { safeLoop=loops.lenFwd; return loops.fwd; }
-        if(b<6) { safeLoop=loops.lenRev; return loops.rev; }
-        if(b==6) { safeLoop=loops.lenSouthFwd; return loops.southFwd; }
-        safeLoop=loops.lenSouthRev; return loops.southRev;
+        safeLoop=loops.lenRev; return loops.rev;
     };
     if(!shuttlesReady) {
         for(int b=0;b<int(shuttles.size());++b) {
@@ -581,8 +620,7 @@ void Scene::updateExhibits(float dt) {
             (void)getLoop(b,safeLoop);
             float frac=0.f;
             if(b<3) frac=float(b)/3.f;
-            else if(b<6) frac=std::fmod(loops.revBaseFrac+float(b-3)/3.f,1.f);
-            else frac=(b==6) ? .15f : .65f;
+            else frac=std::fmod(loops.revBaseFrac+float(b-3)/3.f,1.f);
             shuttleArcs[b]=frac*safeLoop;
             shuttleSpins[b]=0.f;
         }
@@ -621,7 +659,7 @@ void Scene::updateExhibits(float dt) {
         }
         bool yield=pedYield;
         // 同向车距保护，避免前车礼让时后车追尾。
-        if(!yield && b<6) {
+        if(!yield) {
             const int base=(b>=3) ? 3 : 0;
             for(int k=0;k<3;++k) {
                 const int other=base+k;
@@ -646,10 +684,22 @@ void Scene::updateExhibits(float dt) {
     // 校园内往来行人步行推进
     if(dt>0.f) {
         for(auto& w : campusWalkers) {
-            w.dist+=float(w.dir)*w.speed*dt;
-            if(w.dist>=w.length) { w.dist=w.length; w.dir=-1; }
-            else if(w.dist<=0.f) { w.dist=0.f; w.dir=1; }
-            w.phase=std::fmod(w.phase+w.speed*dt*4.2f,2.f*pi);
+            w.dist+=w.speed*dt;
+            if(w.runner)w.dist=std::fmod(w.dist,w.length);
+            else while(w.dist>=w.length){
+                w.dist-=w.length;
+                const auto& exits=walkLinks[w.to];
+                int next=exits.front();
+                if(exits.size()>1){
+                    const auto index=std::uniform_int_distribution<size_t>(0,exits.size()-2)(trafficRandom);
+                    next=exits[index]==w.from?exits.back():exits[index];
+                }
+                w.from=w.to; w.to=next;
+                w.path[0]=w.path[1];
+                w.path[1]=navigation::detail::graph().points[next];
+                w.length=length(w.path[1]-w.path[0]);
+            }
+            w.phase=std::fmod(w.phase+w.speed*dt*(w.runner?3.3f:4.2f),2.f*pi);
         }
         // 十字路口 28 秒交通信号周期：0~12s 东西绿 / 12~14s 东西黄 / 14~26s 南北绿 / 26~28s 南北黄
         trafficClock=std::fmod(trafficClock+dt,28.f);
@@ -657,25 +707,42 @@ void Scene::updateExhibits(float dt) {
         const bool nsGreen=(trafficClock>=14.f && trafficClock<26.f);
         for(size_t i=0;i<cityVehicles.size();++i) {
             auto& v=cityVehicles[i];
-            bool stop=false;
-            if(v.signalAxis==1 && !ewGreen && v.stopArc>=0.f) {
-                const float toStop=v.stopArc-v.arc;
-                if(toStop>=0.f && toStop<4.2f) stop=true;
-            } else if(v.signalAxis==2 && !nsGreen && v.stopArc>=0.f) {
-                const float toStop=v.stopArc-v.arc;
-                if(toStop>=0.f && toStop<4.2f) stop=true;
-            }
+            const auto& lane=trafficRoutes[v.route];
+            const bool red=(lane.signalAxis==1&&!ewGreen)||(lane.signalAxis==2&&!nsGreen);
+            const float toStop=lane.stopArc-v.arc;
+            bool stop=red && toStop>=0.f && toStop<4.2f;
             // 同路同向安全车距排队，防止红灯前追尾重叠
             if(!stop) {
                 for(size_t j=0;j<cityVehicles.size();++j) {
-                    if(i==j || cityVehicles[j].signalAxis!=v.signalAxis || std::abs(cityVehicles[j].length-v.length)>.5f) continue;
-                    const float gap=std::fmod(cityVehicles[j].arc-v.arc+v.length,v.length);
+                    if(i==j || cityVehicles[j].route!=v.route) continue;
+                    const float gap=cityVehicles[j].arc-v.arc;
                     if(gap>.1f && gap<6.2f) { stop=true; break; }
                 }
             }
             if(!stop) {
                 const float step=v.speed*dt;
-                v.arc=std::fmod(v.arc+step,v.length);
+                v.arc+=step;
+                if(v.arc>=lane.length){
+                    // Randomize the next trip off campus. Prefer less busy roads,
+                    // with extra capacity on the two main traffic axes.
+                    int next=-1;
+                    float best=1e6f;
+                    for(int k=0;k<int(trafficRoutes.size());++k){
+                        const auto& candidate=trafficRoutes[k];
+                        if(!candidate.clear||k==v.route)continue;
+                        float load=std::uniform_real_distribution<float>(0.f,1.5f)(trafficRandom);
+                        for(const auto& other:cityVehicles)if(other.route==k){
+                            if(other.arc<8.f){load=1e9f;break;}
+                            load+=1.f;
+                        }
+                        load/=candidate.signalAxis==1?4.f:candidate.signalAxis==2?3.f:1.5f;
+                        if(load<best){best=load;next=k;}
+                    }
+                    if(next<0){v.arc=lane.length;continue;}
+                    v.arc-=lane.length;
+                    v.route=next;
+                    v.speed=std::uniform_real_distribution<float>(7.7f,10.8f)(trafficRandom);
+                }
                 v.wheelSpin=std::remainder(v.wheelSpin+step/.20f,2.f*pi);
             }
         }
@@ -695,8 +762,8 @@ void Scene::composeExhibits() {
         nodes[swans[i]].local=translation(at)*rotationY(std::atan2(along.x,along.z));
     }
     const float t=std::max(0.f,ballTime)/kickDuration;
-    const float z=-.6f+(plan::pitchHalfLength+.68f)*t;
-    const float height=plan::pitchSurface+.22f+7.55f*t*(1-t);
+    const float z=-.6f+(16.8f*.459f+.74f)*t;
+    const float height=.18f+.22f+7.55f*t*(1-t);
     nodes[ball].local=translation({0,height,z})*rotationX(t*11.f);
     nodes[barrier].local=translation({-2.11f,.795f,1.45f})*rotationZ(radians(83)*barrierRaised);
     for(int i=0;i<int(slats.size());++i)
@@ -717,9 +784,7 @@ void Scene::composeExhibits() {
     const auto& loops=shuttleLoops();
     const auto getLoop=[&](int b,float& safeLoop) -> const std::vector<Vec3>& {
         if(b<3) { safeLoop=loops.lenFwd; return loops.fwd; }
-        if(b<6) { safeLoop=loops.lenRev; return loops.rev; }
-        if(b==6) { safeLoop=loops.lenSouthFwd; return loops.southFwd; }
-        safeLoop=loops.lenSouthRev; return loops.southRev;
+        safeLoop=loops.lenRev; return loops.rev;
     };
     if(!shuttlesReady) {
         for(int b=0;b<int(shuttles.size());++b) {
@@ -727,8 +792,7 @@ void Scene::composeExhibits() {
             (void)getLoop(b,safeLoop);
             float frac=0.f;
             if(b<3) frac=float(b)/3.f;
-            else if(b<6) frac=std::fmod(loops.revBaseFrac+float(b-3)/3.f,1.f);
-            else frac=(b==6) ? .15f : .65f;
+            else frac=std::fmod(loops.revBaseFrac+float(b-3)/3.f,1.f);
             shuttleArcs[b]=frac*safeLoop;
             shuttleSpins[b]=0.f;
         }
@@ -781,12 +845,11 @@ void Scene::composeExhibits() {
     for(const auto& w : campusWalkers) {
         Vec3 pos, dir;
         samplePolyline(w.path,w.dist,pos,dir);
-        if(w.dir<0) dir=dir*(-1.f);
         const float yaw=std::atan2(dir.x,dir.z);
-        const float bob=std::abs(std::sin(w.phase))*.028f;
-        nodes[w.root].local=translation(pos+Vec3{0,bob,0})*rotationY(yaw);
-        const float legSwing=std::sin(w.phase)*.44f;
-        const float armSwing=std::sin(w.phase)*.36f;
+        const float bob=std::abs(std::sin(w.phase))*(w.runner?.075f:.028f);
+        nodes[w.root].local=translation(pos+Vec3{0,bob,0})*rotationY(yaw)*rotationX(w.runner?.12f:0.f);
+        const float legSwing=std::sin(w.phase)*(w.runner?.84f:.44f);
+        const float armSwing=std::sin(w.phase)*(w.runner?.72f:.36f);
         const Vec3 ll=Vec3{nodes[w.leftLeg].local.m[12],nodes[w.leftLeg].local.m[13],nodes[w.leftLeg].local.m[14]};
         const Vec3 rl=Vec3{nodes[w.rightLeg].local.m[12],nodes[w.rightLeg].local.m[13],nodes[w.rightLeg].local.m[14]};
         const Vec3 la=Vec3{nodes[w.leftArm].local.m[12],nodes[w.leftArm].local.m[13],nodes[w.leftArm].local.m[14]};
@@ -819,10 +882,9 @@ void Scene::composeExhibits() {
     // 校外城市道路车辆位置与车轮旋转更新
     for(const auto& v : cityVehicles) {
         Vec3 pos, dir;
-        samplePolyline(v.path,v.arc,pos,dir);
+        samplePolyline(trafficRoutes[v.route].path,v.arc,pos,dir);
         const float yaw=std::atan2(dir.x,dir.z);
-        const Vec3 rightLane{-dir.z*v.laneOffset,0.f,dir.x*v.laneOffset};
-        nodes[v.root].local=translation(pos+rightLane)*rotationY(yaw);
+        nodes[v.root].local=translation(pos)*rotationY(yaw);
         for(int i=0;i<4;++i) {
             const Vec3 wp{nodes[v.wheels[i]].local.m[12],nodes[v.wheels[i]].local.m[13],nodes[v.wheels[i]].local.m[14]};
             nodes[v.wheels[i]].local=translation(wp)*rotationX(v.wheelSpin);

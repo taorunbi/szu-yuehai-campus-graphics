@@ -220,6 +220,8 @@ Scene::Scene(const std::filesystem::path&characterDirectory) : shapes(ShapeCount
     reset();
     bakeStatic();
     compose();
+    prepareTraffic();
+    compose();
 }
 
 int Scene::customMaterial(unsigned color,float rough,float metal,float emission) {

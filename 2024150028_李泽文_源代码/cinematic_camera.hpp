@@ -233,7 +233,9 @@ public:
   // Sample in arc length so the camera also follows the ramp elevation.
   const bool bridgeTrack=path && (path->bridgeApproach() ||
       (!path->customRouteActive() && path->route()==plan::Route::NewBridge));
-  if(bridgeTrack && (!manualControl || !q.safe(raw,root,aspect))){
+  const bool descent=path&&!path->customRouteActive()&&path->route()==plan::Route::Bridge&&
+                      (director||done)&&path->guideProgress()>.535f;
+  if((bridgeTrack||descent) && (!manualControl || !q.safe(raw,root,aspect))){
    const float progress=path->guideProgress();
    const bool staged=(director||done)&&!path->customRouteActive();
    const bool mainSpan=staged&&path->route()==plan::Route::Bridge;
@@ -257,8 +259,20 @@ public:
     const Vec3 lateral=normalize({tangent.z,0,-tangent.x});
     const float drift=(director?.19f*std::sin(clock*.53f):(angleIndex==2?.32f:0.f))-2.f*arrivalArc;
     const float swing=front&&staged ? 1.8f*std::sin(pi*smoothUnit((progress-.69f)/.21f)) : 0.f;
-    const float pan=mainSpan ? orbitRadius*std::sin(turn)+drift*(1.f-closeIn) : drift+swing;
-    const Vec3 eye=base+Vec3{0,1.31f-.30f*closeIn,0}+lateral*pan;
+    const float pan=mainSpan ? orbitRadius*std::sin(turn)+drift*(1.f-closeIn)*(1.f-smoothUnit((progress-.36f)/.07f)) : drift+swing;
+    Vec3 eye=base+Vec3{0,1.31f-.30f*closeIn,0}+lateral*pan;
+    if(descent){
+     // Follow a continuous world-space arc across both corners of the hairpin.
+     const float blend=smoothUnit((progress-.535f)/.036f);
+     const float arc=smoothUnit((progress-.551f)/.15f);
+     const float rise=smoothUnit((progress-.727f)/.23f);
+     const float az=radians(-40.4f+8.f*arc+26.f*rise);
+     const float platform=smoothUnit((progress-.55f)/.04f)*(1.f-smoothUnit((progress-.61f)/.05f));
+     const float reach=span-.32f*arc-.50f*platform+2.15f*rise;
+     const float y=root.y+1.56f-.43f*arc+1.49f*rise;
+     const Vec3 goal{root.x+reach*std::sin(az),y,root.z+reach*std::cos(az)};
+     eye=eye+(goal-eye)*blend;
+    }
     const float radius=std::max(.8f,length(eye-aim));
     const float lens=std::max(radians(54.f),2*std::atan(std::max(1.08f,.51f/aspect)/radius));
     Camera rail{eye,aim,lens};

@@ -237,7 +237,7 @@ void Hud::renderMap(int w,int h,float s,const HudState& state) {
     };
     drawMetro({1755,280},L"M 深大站");
     drawMetro({1685,2795},L"M 深大南站");
-    // 荔园小巴北环与南区环线示意线
+    // 荔园小巴北区环线示意线
     const auto drawShuttleRing=[&](const auto& pts,bool close) {
         const Color teal=rgba(0x1f8a7a);
         for(std::size_t i=1;i<pts.size();++i)
@@ -249,8 +249,6 @@ void Hud::renderMap(int w,int h,float s,const HudState& state) {
     drawShuttleRing(plan::ligongRoad,false);
     drawShuttleRing(plan::liyanEast,false);
     drawShuttleRing(plan::liyanRoad,false);
-    drawShuttleRing(plan::canghaiRoad,false);
-    drawShuttleRing(plan::canghaiEast,false);
     {
         const Vec2 yy=project(plan::at({1800,1105}));
         text(yy.x,yy.y,L"阳光粤海（校外）",int(11*s),rgba(0x7c847a));

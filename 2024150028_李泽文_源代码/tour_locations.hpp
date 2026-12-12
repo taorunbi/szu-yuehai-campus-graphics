@@ -54,7 +54,7 @@ inline const std::array landmarks=[] {
         Landmark{techBuilding,L"汇星楼",L"立德路旁的科技楼，中央体量凸出",north,12.5f,28.5f,radians(29),radians(27)},
         Landmark{yuanping,L"元平体育馆",L"剖开屋盖查看室内球场和分层看台",north,5.4f,17.8f,
                  radians(23),radians(66),Exhibit::GymSection},
-        Landmark{athleticField,L"田径运动场",L"红色环跑道与内场 · 可试踢足球",north,3.75f,14.8f,athleticYaw+pi,radians(22),Exhibit::Ball},
+        Landmark{athleticField,L"田径运动场",L"塑胶跑道 · 分道跑步训练",north,3.75f,14.8f,athleticYaw+pi,radians(22)},
         Landmark{golfPractice,L"高尔夫练习场",L"田径场以北的练习场地",north,1.f,31.f,radians(-15),radians(47)},
         Landmark{humanitiesHall,L"汇文楼",L"荔枝林旁的文科楼组团",north,6.0f,32.f,radians(19),radians(34)},
         Landmark{educationHall,L"汇德楼",L"立德门内侧的教育学部片区",north,6.3f,31.f,radians(-24),radians(26)},
@@ -121,7 +121,7 @@ inline const std::array landmarks=[] {
                  Exhibit::None,false,LandmarkGroup::None,nullptr,true},
         Landmark{alumniPlaza,L"校友广场",L"元平体育馆南侧、艺术邨西侧的校友交流庭院广场",north,3.4f,19.f,radians(24),radians(34)},
         Landmark{shitouwuPlaza,L"石头坞广场",L"汇智楼东侧、校医院西南侧的石景休闲广场",north,3.1f,19.f,radians(-28),radians(35)},
-        Landmark{seasideFootball,L"海边足球场",L"运动广场东北侧、白石路北岸的标准草坪足球场",north,2.8f,24.f,radians(-22),radians(38)}
+        Landmark{seasideFootball,L"海边足球场",L"白石路北岸 · 按 F 射门",north,2.8f,16.f,radians(158),radians(30),Exhibit::Ball}
     };
 }();
 

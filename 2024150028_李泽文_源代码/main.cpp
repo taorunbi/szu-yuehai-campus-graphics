@@ -203,7 +203,7 @@ struct Orbit {
             target=plan::at({1018,2167},.29f);
             break;
         case Exhibit::Ball:
-            target=transformPoint(translation(plan::at(athleticField))*rotationY(athleticYaw),{0,1.10f,3.3f});
+            target=transformPoint(translation(plan::at(seasideFootball))*rotationY(radians(-22)),{0,1.10f,3.3f});
             break;
         case Exhibit::Gallery:
             target=transformPoint(translation(plan::at(artBuilding))*rotationY(artBuildingYaw),{-.05f,2.35f,1.95f});
